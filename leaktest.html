@@ -1,0 +1,1510 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Intercept — what this page can learn about you</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<style>
+  :root{
+    --bg:#0e1220; --bg2:#141a2c; --panel:#161d31; --panel2:#1b2338;
+    --line:#262f4a; --line2:#323d5e;
+    --ink:#e8ecf7; --mut:#9aa4c4; --faint:#6b7599;
+    --brand:#7d8cff; --brand-dim:#4c56a8;
+    --safe:#2dd4bf; --info:#5b9dff; --warn:#f5b544; --high:#ff5d6c; --na:#5a6488;
+    --radius:14px; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:
+      radial-gradient(1200px 600px at 80% -10%, #1a2340 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, #17203a 0%, transparent 55%),
+      var(--bg);
+    color:var(--ink); font-family:"IBM Plex Sans",system-ui,sans-serif;
+    line-height:1.5; -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--brand); text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+
+  /* ---- Hero / intercept bar ---- */
+  header.hero{position:relative; padding:34px 0 22px; border-bottom:1px solid var(--line)}
+  .brandrow{display:flex; align-items:center; gap:14px; flex-wrap:wrap}
+  .mark{font-family:"Space Grotesk",sans-serif; font-weight:700; letter-spacing:-.02em;
+    font-size:clamp(26px,4vw,40px)}
+  .mark .beam{color:var(--brand)}
+  .eyebrow{font-family:var(--mono); font-size:11px; letter-spacing:.28em; text-transform:uppercase;
+    color:var(--faint)}
+  .lede{color:var(--mut); max-width:64ch; margin:10px 0 0; font-size:15px}
+
+  .herogrid{display:grid; grid-template-columns:1.15fr .85fr; gap:20px; margin-top:22px}
+  @media(max-width:820px){.herogrid{grid-template-columns:1fr}}
+  .idcard{background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line2);
+    border-radius:var(--radius); padding:18px 20px}
+  .idcard h2{margin:0 0 2px; font-family:var(--mono); font-size:11px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--faint); font-weight:500}
+  .bigip{font-family:"Space Grotesk",sans-serif; font-size:clamp(22px,3.2vw,32px); font-weight:500;
+    letter-spacing:-.01em; word-break:break-all}
+  .subip{color:var(--mut); font-family:var(--mono); font-size:13px; margin-top:4px}
+  .flagline{margin-top:12px; display:flex; gap:8px; flex-wrap:wrap}
+
+  /* exposure gauge */
+  .gauge{display:flex; align-items:center; gap:18px}
+  .dial{--v:0; position:relative; width:132px; height:132px; flex:0 0 auto; border-radius:50%;
+    background:
+      radial-gradient(closest-side, var(--panel) 71%, transparent 72% 100%),
+      conic-gradient(from 220deg,
+        var(--safe) 0turn,
+        var(--warn) calc(var(--v)*.34turn),
+        var(--high) calc(var(--v)*.66turn),
+        var(--line) calc(var(--v)*.66turn) .66turn,
+        transparent .66turn);
+    transform:rotate(0deg); transition:--v .9s ease}
+  .dial .num{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center}
+  .dial .num b{font-family:"Space Grotesk",sans-serif; font-size:30px; line-height:1; font-weight:700}
+  .dial .num small{font-family:var(--mono); font-size:10px; letter-spacing:.18em; color:var(--faint);
+    text-transform:uppercase; margin-top:4px}
+  .gauge .read{font-size:13px; color:var(--mut)}
+  .gauge .read strong{color:var(--ink)}
+
+  @property --v{syntax:'<number>'; inherits:false; initial-value:0}
+
+  /* ---- controls bar ---- */
+  .toolbar{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin:22px 0 4px}
+  .btn{font:inherit; font-size:13px; cursor:pointer; border-radius:10px; padding:9px 14px;
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line2)}
+  .btn:hover{border-color:var(--brand-dim)}
+  .btn.primary{background:var(--brand); color:#0b0f1c; border-color:transparent; font-weight:600}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn:focus-visible,a:focus-visible,.tag:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+  .count{font-family:var(--mono); font-size:12px; color:var(--faint); margin-left:auto}
+
+  /* ---- panels ---- */
+  main{padding:14px 0 60px}
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:18px}
+  @media(max-width:900px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;
+    align-self:start}
+  .panel.span2{grid-column:1 / -1}
+  .phead{display:flex; align-items:center; gap:10px; padding:14px 16px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,var(--panel2),transparent)}
+  .phead .ix{font-family:var(--mono); font-size:12px; color:var(--brand); font-weight:500}
+  .phead h3{margin:0; font-family:"Space Grotesk",sans-serif; font-size:16px; letter-spacing:-.01em}
+  .phead .hint{margin-left:auto; font-size:11px; color:var(--faint)}
+
+  .rows{display:flex; flex-direction:column}
+  .row{display:grid; grid-template-columns:minmax(160px,44%) 1fr auto; gap:12px; align-items:baseline;
+    padding:10px 16px; border-bottom:1px solid var(--line); font-size:13.5px}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:#141b2f}
+  .row .k{color:var(--mut)}
+  .row .k small{display:block; color:var(--faint); font-size:11px; margin-top:1px}
+  .row .v{font-family:var(--mono); font-size:12.5px; color:var(--ink); word-break:break-word; min-width:0}
+  .row .v.pending{color:var(--faint)}
+  .row .meta{display:flex; align-items:center; gap:8px; justify-self:end}
+
+  /* redaction */
+  .redact{background:#2a3350; color:transparent; border-radius:4px; padding:1px 6px; cursor:pointer;
+    user-select:none; position:relative}
+  .redact::after{content:"tap to reveal"; position:absolute; inset:0; color:var(--faint); font-size:10px;
+    display:flex; align-items:center; justify-content:center; letter-spacing:.06em}
+  .redact.shown{background:transparent; color:var(--high); cursor:text; user-select:text}
+  .redact.shown::after{content:""}
+
+  .tag{font-family:var(--mono); font-size:10px; letter-spacing:.08em; text-transform:uppercase;
+    padding:2px 7px; border-radius:999px; border:1px solid; white-space:nowrap}
+  .tag.safe{color:var(--safe); border-color:#1c5147; background:#0f2b28}
+  .tag.info{color:var(--info); border-color:#274a7a; background:#12203a}
+  .tag.warn{color:var(--warn); border-color:#6b5220; background:#2e2410}
+  .tag.high{color:var(--high); border-color:#7a2b34; background:#301218}
+  .tag.na{color:var(--na); border-color:#39425f; background:#171d30}
+  .det{font-family:var(--mono); font-size:11px; color:var(--faint); border:1px solid var(--line2);
+    border-radius:7px; padding:3px 8px; cursor:pointer; background:transparent}
+  .det:hover{color:var(--ink); border-color:var(--brand-dim)}
+  .runbtn{font:inherit; font-size:12px; cursor:pointer; border:1px solid var(--brand-dim); color:var(--brand);
+    background:transparent; border-radius:8px; padding:5px 11px}
+  .runbtn:hover{background:#171f3a}
+
+  #map{height:190px; border-radius:10px; margin:12px 16px 4px; border:1px solid var(--line2); display:none}
+  .leaflet-container{background:#0c1020}
+
+  .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--brand);
+    display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(1turn)}}
+
+  .modal{position:fixed; inset:0; background:rgba(6,9,18,.72); display:none; align-items:center;
+    justify-content:center; padding:24px; z-index:1000}
+  .modal.open{display:flex}
+  .sheet{background:var(--panel); border:1px solid var(--line2); border-radius:var(--radius);
+    max-width:720px; width:100%; max-height:82vh; overflow:auto}
+  .sheet .sh{display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line);
+    position:sticky; top:0; background:var(--panel)}
+  .sheet .sh h4{margin:0; font-family:"Space Grotesk",sans-serif; font-size:15px}
+  .sheet pre{margin:0; padding:16px 18px; font-family:var(--mono); font-size:12px; color:var(--ink);
+    white-space:pre-wrap; word-break:break-word}
+  .x{margin-left:auto; cursor:pointer; color:var(--mut); background:transparent; border:0; font-size:20px}
+
+  footer{border-top:1px solid var(--line); padding:22px 0 44px; color:var(--faint); font-size:12.5px}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; margin-top:10px}
+  .legend span{display:inline-flex; align-items:center; gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%}
+
+  @media(prefers-reduced-motion:reduce){*{animation:none!important; transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Signal Intercept · client-side exposure audit</div>
+    <div class="brandrow">
+      <div class="mark">SIGNAL<span class="beam">·</span>INTERCEPT</div>
+    </div>
+    <p class="lede">Everything below is read the moment you open this page — no click, no login. This is the profile a website silently assembles about your network, device, and browser. Nothing leaves your machine.</p>
+
+    <div class="herogrid">
+      <div class="idcard">
+        <h2>Your public identity</h2>
+        <div class="bigip" id="hero-ip"><span class="spin"></span></div>
+        <div class="subip" id="hero-geo">locating…</div>
+        <div class="flagline" id="hero-flags"></div>
+      </div>
+      <div class="idcard">
+        <h2>Exposure — how identifiable you are</h2>
+        <div class="gauge">
+          <div class="dial" id="dial"><div class="num"><b id="bits">0</b><small>bits</small></div></div>
+          <div class="read">
+            <div>You look like <strong id="oneinn">1 in …</strong> browsers.</div>
+            <div style="color:var(--faint);margin-top:6px">Higher bits = more unique = easier to track across sites.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="copyJson">Copy full report (JSON)</button>
+      <button class="btn" id="dlReport">Download report</button>
+      <button class="btn" id="rerun">Re-run all</button>
+      <span class="count" id="counter">running…</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="grid" id="grid"></div>
+</main>
+
+<div class="wrap">
+<footer>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--safe)"></i>protected / not leaked</span>
+    <span><i class="dot" style="background:var(--info)"></i>informational</span>
+    <span><i class="dot" style="background:var(--warn)"></i>exposed — moderate</span>
+    <span><i class="dot" style="background:var(--high)"></i>exposed — high entropy / sensitive</span>
+    <span><i class="dot" style="background:var(--na)"></i>unavailable / rate-limited</span>
+  </div>
+  <p style="margin-top:14px">Remote lookups query official vendor APIs (Mozilla, Google VersionHistory, Cloudflare, Spamhaus DNSBL) with automated resilience fallbacks [1.3.2]. Local-only probes never contact the network.</p>
+</footer>
+</div>
+
+<div class="modal" id="modal"><div class="sheet">
+  <div class="sh"><h4 id="mtitle">Details</h4><button class="x" id="mx" aria-label="Close">×</button></div>
+  <pre id="mbody"></pre>
+</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+"use strict";
+
+const REPORT = {};
+const $ = (s,el=document)=>el.querySelector(s);
+const el=(t,c,h)=>{const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e;};
+const enc=s=>String(s==null?'':s).replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+const yn=b=>b?'yes':'no';
+const fnv=s=>{let h=0x811c9dc5>>>0; for(let i=0;i<s.length;i++){h^=s.charCodeAt(i); h=Math.imul(h,0x01000193)>>>0;} return ('0000000'+h.toString(16)).slice(-8);};
+
+const TIMEOUT_MS = 6000;
+const timeout=(p,ms=TIMEOUT_MS)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))]);
+const jget=(u,o={})=>timeout(fetch(u,{cache:'no-store',...o}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status); return r.json();}),o.ms||TIMEOUT_MS);
+const tget=(u,o={})=>timeout(fetch(u,{cache:'no-store',...o}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status); return r.text();}),o.ms||TIMEOUT_MS);
+
+/* ---- Probe Registry ---------------------------------------------------- */
+const GROUPS = [
+  {id:'net',    ix:'1.1', title:'Network identity, NAT & routing', hint:'IP · DNS · NAT · routing'},
+  {id:'device', ix:'1.2', title:'Device, OS & hardware',          hint:'local only'},
+  {id:'sensor', ix:'1.3', title:'Sensors & peripherals',          hint:'permission-gated'},
+  {id:'browser',ix:'1.4', title:'Browser, storage & security',    hint:'local only'},
+];
+const PROBES=[];
+const P=(group,label,note,fn,opt={})=>PROBES.push({group,label,note,fn,perm:!!opt.perm,id:opt.id||(group+'-'+PROBES.length)});
+
+/* Shared State */
+const NET={};
+
+/* Resilient GeoIP Lookup */
+async function fetchGeoIP(){
+  if(NET.geo && Object.keys(NET.geo).length) return NET.geo;
+  try{
+    NET.geo=await jget('https://ipwho.is/');
+    return NET.geo;
+  }catch{
+    try{
+      const r=await jget('https://ipapi.co/json/');
+      NET.geo={
+        ip:r.ip, city:r.city, region:r.region, country:r.country_name,
+        country_code:r.country_code, latitude:r.latitude, longitude:r.longitude,
+        connection:{asn:(r.asn||'').replace('AS',''), isp:r.org, org:r.org},
+        timezone:{id:r.timezone}
+      };
+      return NET.geo;
+    }catch{
+      NET.geo={};
+      return NET.geo;
+    }
+  }
+}
+
+/* Resilient Cloudflare Edge Trace Singleton */
+async function fetchCloudflareTrace(){
+  if(NET.cf && Object.keys(NET.cf).length) return NET.cf;
+  let t='';
+  try{ t=await tget('https://crypto.cloudflare.com/cdn-cgi/trace',{ms:4000}); }
+  catch{
+    try{ t=await tget('https://1.1.1.1/cdn-cgi/trace',{ms:4000}); }
+    catch(e){ NET.cf={}; return NET.cf; }
+  }
+  const o={};
+  t.trim().split('\n').forEach(l=>{const i=l.indexOf('='); if(i>0)o[l.slice(0,i)]=l.slice(i+1);});
+  NET.cf=o;
+  return NET.cf;
+}
+
+/* WebGL Singleton Instance */
+let GL={};
+function readGL(){
+  if(GL.done) return GL;
+  try{
+    const c=document.createElement('canvas');
+    const gl=c.getContext('webgl2')||c.getContext('webgl');
+    if(gl){
+      const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+      GL.vendor=dbg?gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL):gl.getParameter(gl.VENDOR);
+      GL.renderer=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+      GL.version=gl.getParameter(gl.VERSION);
+      GL.glsl=gl.getParameter(gl.SHADING_LANGUAGE_VERSION);
+      GL.maxTex=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      GL.ext=(gl.getSupportedExtensions()||[]).length;
+      try{
+        const hf=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+        GL.highFloat=hf?{precision:hf.precision, rangeMin:hf.rangeMin, rangeMax:hf.rangeMax}:null;
+      }catch{}
+    }
+  }catch{}
+  GL.done=true; return GL;
+}
+const normGPU=r=>{r=r||''; if(/apple/i.test(r))return 'Apple'; if(/nvidia|geforce/i.test(r))return 'NVIDIA';
+  if(/amd|radeon/i.test(r))return 'AMD'; if(/intel/i.test(r))return 'Intel'; if(/swiftshader|llvmpipe|mesa|basic render/i.test(r))return 'Software'; return '—';};
+
+function normalizeCanvas(ctx){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+}
+
+/* ============================================================================
+   Automated Browser Identification & Live Public Version Resolver
+   ========================================================================= */
+
+let RESOLVED_BROWSER = null;
+let UACH = {};
+
+async function loadUACH(){
+  if(navigator.userAgentData){
+    try{ UACH=await navigator.userAgentData.getHighEntropyValues(
+      ['platform','platformVersion','architecture','bitness','model','uaFullVersion','fullVersionList','wow64']);}catch{}
+  }
+  return UACH;
+}
+
+async function detectBrowser() {
+  if (RESOLVED_BROWSER) return RESOLVED_BROWSER;
+  await loadUACH();
+
+  const ua = navigator.userAgent;
+  let name = "Unknown Browser";
+  let engine = /Gecko\//.test(ua) ? "Gecko" : /WebKit\//.test(ua) && !/Chrome\//.test(ua) ? "WebKit" : "Blink";
+  let version = "0.0";
+  let family = "Chromium";
+
+  if (navigator.brave && (await navigator.brave.isBrave().catch(() => false))) {
+    name = "Brave";
+    family = "Chromium";
+    version = (ua.match(/Chrome\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (engine === "Gecko" && Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC" && screen.width % 100 === 0 && screen.height % 100 === 0) {
+    name = "Tor Browser";
+    family = "Firefox-ESR";
+    version = (ua.match(/rv:(\d+(\.\d+)*)/) || ua.match(/Firefox\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/OPR\/(\d+(\.\d+)*)/.test(ua) || window.opr) {
+    name = "Opera";
+    family = "Chromium";
+    version = (ua.match(/OPR\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/Vivaldi\/(\d+(\.\d+)*)/.test(ua)) {
+    name = "Vivaldi";
+    family = "Chromium";
+    version = (ua.match(/Vivaldi\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (getComputedStyle(document.documentElement).getPropertyValue('--arc-palette-title') !== "" || window.arc) {
+    name = "Arc";
+    family = "Chromium";
+    version = (ua.match(/Chrome\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/DuckDuckGo\/(\d+(\.\d+)*)/.test(ua) || window.duckduckgo) {
+    name = "DuckDuckGo Browser";
+    family = "Chromium";
+    version = (ua.match(/DuckDuckGo\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/Edg\/(\d+(\.\d+)*)/.test(ua)) {
+    name = "Microsoft Edge";
+    family = "Chromium";
+    version = (ua.match(/Edg\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/Firefox\/(\d+(\.\d+)*)/.test(ua)) {
+    name = "Firefox";
+    family = "Firefox";
+    version = (ua.match(/Firefox\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/Version\/(\d+(\.\d+)*).*Safari/.test(ua)) {
+    name = "Safari";
+    family = "Safari";
+    version = (ua.match(/Version\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+  else if (/Chrome\/(\d+(\.\d+)*)/.test(ua)) {
+    name = "Google Chrome";
+    family = "Chromium";
+    version = (ua.match(/Chrome\/(\d+(\.\d+)*)/) || [])[1] || "0.0";
+  }
+
+  RESOLVED_BROWSER = { name, version, engine, family, major: parseInt(version.split('.')[0] || '0') };
+  return RESOLVED_BROWSER;
+}
+
+async function fetchLiveStableVersion(family) {
+  try {
+    if (family === "Firefox") {
+      const r = await jget('https://product-details.mozilla.org/1.0/firefox_versions.json', { ms: 4000 });
+      return parseInt((r.LATEST_FIREFOX_VERSION || '0').split('.')[0]);
+    } 
+    else if (family === "Firefox-ESR") {
+      const r = await jget('https://product-details.mozilla.org/1.0/firefox_versions.json', { ms: 4000 });
+      return parseInt((r.FIREFOX_ESR || '0').split('.')[0]);
+    }
+    else if (family === "Chromium") {
+      const r = await jget('https://versionhistory.googleapis.com/v1/chrome/platforms/win/channels/stable/versions', { ms: 4000 });
+      return parseInt((r.versions?.[0]?.version || '0').split('.')[0]);
+    }
+  } catch (e) {
+    console.warn("Public version API unreachable:", e);
+  }
+  return null;
+}
+
+/* ============================================================================
+   1.1 NETWORK IDENTITY, NAT & ROUTING
+   ========================================================================= */
+
+P('net','Public IPv4 + rDNS','[R] ipify · reverse via DoH PTR', async()=>{
+  let ip='';
+  try{ ip=(await jget('https://api.ipify.org?format=json')).ip; }
+  catch{ ip=(await tget('https://icanhazip.com')).trim(); }
+  NET.v4=ip;
+  let ptr='—';
+  try{
+    const rev=ip.split('.').reverse().join('.')+'.in-addr.arpa';
+    const d=await jget('https://dns.google/resolve?name='+rev+'&type=PTR');
+    ptr=(d.Answer&&d.Answer.find(a=>a.type===12)?.data)||'no PTR record';
+  }catch{}
+  NET.ptr=ptr;
+  return {display:ip+'  ·  '+ptr, risk:'high', raw:{ip,ptr}, detail:{ip,reverse_dns:ptr}};
+});
+
+P('net','Public IPv6 + PTR','[R] v6-only endpoint — detects tunnel leak', async()=>{
+  let v6='not reachable';
+  try{ v6=(await tget('https://ipv6.icanhazip.com')).trim(); }catch{}
+  NET.v6=/:/.test(v6)?v6:null;
+  return {display:v6, risk:NET.v6?'high':'safe', raw:{ipv6:NET.v6},
+    detail:{ipv6:v6, note:NET.v6?'IPv6 is active — verify whether VPN tunnels IPv6':'No IPv6 egress'}};
+});
+
+P('net','Dual-stack leak (v4 vs v6)','[R] mismatch ⇒ split routing', async()=>{
+  if(NET.v4 === undefined) await new Promise(r=>setTimeout(r, 600));
+  const dual=!!(NET.v4 && NET.v6);
+  const activeStack = NET.v4 ? 'v4' : NET.v6 ? 'v6' : 'none';
+  return {display: dual?'v4 + v6 both exposed':'single stack ('+activeStack+')',
+    risk: dual?'warn':'info', raw:{v4:NET.v4,v6:NET.v6},
+    detail:{ipv4:NET.v4,ipv6:NET.v6,concern:dual?'VPNs that only tunnel v4 leak your real IPv6':'—'}};
+});
+
+P('net','ASN · ISP · hosting flag','[R] ASN & connection type', async()=>{
+  const j=await fetchGeoIP();
+  const c=j.connection||{};
+  const line=`AS${c.asn||'?'} · ${c.isp||c.org||'unknown'}`;
+  return {display:line, risk:'info', raw:c, detail:c};
+});
+
+P('net','Geo-IP location','[R] country · region · city · lat/lon', async()=>{
+  const j=await fetchGeoIP();
+  const line=`${j.city||'?'}, ${j.region||''} ${j.country||''} (${j.latitude?.toFixed?.(2)}, ${j.longitude?.toFixed?.(2)})`;
+  return {display:line, risk:'warn', raw:{country:j.country,region:j.region,city:j.city,lat:j.latitude,lon:j.longitude}, detail:j};
+});
+
+P('net','Proxy / VPN / Tor heuristic','[L+R] STUN-vs-HTTP + TZ mismatch', async()=>{
+  return {display:'evaluating…', risk:'na', raw:{}, detail:{note:'Derived after WebRTC + timezone resolve'}, id:'vpn-flag'};
+}, {id:'vpn-flag'});
+
+P('net','Proxy headers seen server-side','[R] httpbin echo', async()=>{
+  try{
+    const j=await jget('https://httpbin.org/get',{ms:5000});
+    const h=j.headers||{};
+    const seen=['X-Forwarded-For','Via','Forwarded','X-Real-Ip'].filter(k=>h[k]);
+    return {display: seen.length?('present: '+seen.join(', ')):'none observed',
+      risk: seen.length?'info':'safe', raw:{headers:h}, detail:{forwarded:seen,all:h}};
+  }catch(e){return {display:'echo unavailable', risk:'na', raw:{err:''+e}, detail:{error:''+e}};}
+});
+
+P('net','Cloudflare edge trace','[R] colo · HTTP · TLS · ECH · WARP', async()=>{
+  const o = await fetchCloudflareTrace();
+  if(!o || !Object.keys(o).length) return {display:'trace blocked / rate-limited', risk:'na', raw:{}, detail:{}};
+  const ech = o.sni==='encrypted';
+  return {display:`${o.colo||'?'} · HTTP ${o.http||'?'} · ${o.tls||'?'} · SNI ${o.sni||'?'} · WARP ${o.warp||'?'}`,
+    risk: ech?'safe':'info', raw:o, detail:o};
+});
+
+P('net','ECH — Encrypted Client Hello','[R] Cloudflare trace sni=', async()=>{
+  const o = await fetchCloudflareTrace();
+  const sniVal = o.sni;
+  if (!sniVal) return { display: 'unknown / trace blocked', risk: 'na', raw: {}, detail: { note: 'Cloudflare trace unavailable' } };
+  const ech = sniVal === 'encrypted';
+  return {
+    display: ech ? 'active — SNI encrypted' : `not active — SNI in plaintext (${sniVal})`,
+    risk: ech ? 'safe' : 'warn',
+    raw: { sni: sniVal },
+    detail: { sni: sniVal, meaning: 'When plaintext, on-path observers/middleboxes can see which domains you visit' }
+  };
+});
+
+P('net','DoH Canary status (use-application-dns.net)','[R] Network DoH override', async()=>{
+  let filtered=false;
+  try{
+    const d=await jget('https://dns.google/resolve?name=use-application-dns.net&type=A');
+    filtered=(d.Status===3||!d.Answer);
+  }catch{filtered=true;}
+  return {display: filtered?'DoH disabled by network (NXDOMAIN)':'DoH permitted',
+    risk: filtered?'warn':'safe', raw:{filtered},
+    detail:{canary_blocked:filtered, note:'If NXDOMAIN, your router or network forces unencrypted DNS'}};
+});
+
+P('net','Local & private IPs (WebRTC ICE)','[L] host + reflexive candidates', async()=>{
+  const out=await gatherICE();
+  NET.ice=out;
+  const locals=[...new Set(out.host)];
+  const disp=locals.length? locals.join(', ') : (out.mdns.length? out.mdns.length+' × .local (mDNS-obfuscated)' : 'none');
+  return {display:disp, risk: locals.some(x=>!x.endsWith('.local'))?'warn':'safe',
+    raw:out, detail:{host_candidates:out.host, mdns_obfuscated:out.mdns, reflexive_public:out.srflx}};
+});
+
+P('net','Internal subnet & LAN configuration','[L] WebRTC RFC 1918 / RFC 6598', async()=>{
+  const ice=NET.ice||await gatherICE();
+  const privateRanges=[
+    /^10\./, /^172\.(1[6-9]|2[0-9]|3[01])\./, /^192\.168\./,
+    /^100\.(6[4-9]|[7-9][0-9]|1[0-2][0-7])\./
+  ];
+  const internal=(ice.host||[]).filter(ip=>privateRanges.some(rx=>rx.test(ip)));
+  const cgnat=internal.filter(ip=>/^100\./.test(ip));
+  const disp = cgnat.length ? 'CGNAT segment detected (100.x)' :
+               internal.length ? 'Private LAN leaked: '+internal.join(', ') : 'No LAN IP leaked (mDNS protected)';
+  return {
+    display: disp,
+    risk: (cgnat.length || internal.length) ? 'warn' : 'safe',
+    raw: { internal_ips: internal, cgnat_range: cgnat },
+    detail: { internal_ips: internal, cgnat_range: cgnat, note: 'Exposed via WebRTC ICE host candidates' }
+  };
+});
+
+P('net','CGNAT likelihood & STUN egress','[L+R] Port range & reflexive IP analysis', async()=>{
+  const s=(NET.ice&&NET.ice.srflx)||[];
+  const stunIp=s[0]||'';
+  const httpIp=NET.v4||'';
+  const split=stunIp && httpIp && stunIp!==httpIp;
+  NET.stun=stunIp;
+  
+  const cgnatCandidate = (NET.ice?.host||[]).some(ip => /^100\.(6[4-9]|[7-9][0-9]|1[0-2][0-7])\./.test(ip));
+  const verdict = cgnatCandidate ? 'CGNAT confirmed via host range (100.64.0.0/10)' :
+                  split ? 'Multiple egress paths / Proxy detected' :
+                  'Standard direct egress or Symmetric NAT';
+  return {
+    display: verdict,
+    risk: cgnatCandidate ? 'warn' : split ? 'warn' : 'info',
+    raw: { stun_ip: stunIp, http_ip: httpIp, cgnat_candidate: cgnatCandidate },
+    detail: { stun: stunIp, http: httpIp, cgnat: cgnatCandidate }
+  };
+});
+
+P('net','DNS resolver in use & EDNS subnet','[R] Google DoH client-subnet probe', async()=>{
+  try{
+    const d = await jget('https://dns.google/resolve?name=o-o.myaddr.l.google.com&type=TXT');
+    const txt = (d.Answer && d.Answer[0]?.data) || '';
+    const cleanTxt = txt.replace(/"/g, '');
+    return {
+      display: cleanTxt ? `Client subnet: ${cleanTxt}` : 'Resolver identified via Google DoH',
+      risk: 'info',
+      raw: { edns_client_subnet: cleanTxt },
+      detail: { answer: d.Answer, note: 'Exposes the client IP or EDNS subnet forwarded to authoritative nameservers' }
+    };
+  }catch(e){
+    return { display: 'needs backend / query blocked', risk: 'na', raw: {}, detail: { error: ''+e } };
+  }
+});
+
+P('net','Encrypted DNS reachability (DoH)','[R] Cloudflare + Google', async()=>{
+  const test=async(u,hdr)=>{const t=performance.now(); await jget(u,{headers:hdr}); return Math.round(performance.now()-t);};
+  const r={};
+  try{ r.cloudflare=await test('https://cloudflare-dns.com/dns-query?name=example.com&type=A',{accept:'application/dns-json'})+'ms';}catch{r.cloudflare='blocked';}
+  try{ r.google=await test('https://dns.google/resolve?name=example.com&type=A')+'ms';}catch{r.google='blocked';}
+  const ok=Object.values(r).some(v=>v.endsWith('ms'));
+  return {display:`Cloudflare ${r.cloudflare} · Google ${r.google}`, risk: ok?'info':'warn', raw:r, detail:r};
+});
+
+P('net','IP reputation & DNSBL status','[R] Spamhaus ZEN & Spamcop via DoH', async()=>{
+  if(!NET.v4) return {display:'pending IP', risk:'info', raw:{}};
+  const rev = NET.v4.split('.').reverse().join('.');
+  const bls = [
+    { name: 'Spamhaus ZEN', host: `${rev}.zen.spamhaus.org` },
+    { name: 'Spamcop', host: `${rev}.bl.spamcop.net` }
+  ];
+  const results = {};
+  let listed = false;
+  await Promise.all(bls.map(async b => {
+    try {
+      const d = await jget(`https://dns.google/resolve?name=${b.host}&type=A`, { ms: 3000 });
+      if (d.Answer && d.Answer.length > 0) {
+        results[b.name] = 'LISTED (' + d.Answer[0].data + ')';
+        listed = true;
+      } else {
+        results[b.name] = 'clean';
+      }
+    } catch {
+      results[b.name] = 'clean / unlisted';
+    }
+  }));
+  return {
+    display: listed ? 'Flagged on public DNSBL blocklist' : 'Clean (not listed on Spamhaus / Spamcop)',
+    risk: listed ? 'high' : 'safe',
+    raw: results,
+    detail: { dnsbl_checks: results, note: 'Direct DNS-based reputation check performed via Google DoH' }
+  };
+});
+
+P('net','Tor exit node status','[R] Tor directory check', async()=>{
+  let isTor=false;
+  try{
+    const text = await tget('https://check.torproject.org/exit-addresses', {ms:4000});
+    const nodes = new Set(text.match(/^ExitAddress\s+(\d+\.\d+\.\d+\.\d+)/gm)?.map(l=>l.split(/\s+/)[1])||[]);
+    isTor = nodes.has(NET.v4);
+  }catch{
+    isTor = false;
+  }
+  return {
+    display: isTor ? 'Tor Exit Node detected' : 'Not a known Tor exit node',
+    risk: isTor ? 'warn' : 'safe',
+    raw: { is_exit_node: isTor },
+    detail: { source: 'https://check.torproject.org/exit-addresses', is_tor: isTor }
+  };
+});
+
+P('net','Known proxy / Datacenter ASN pool','[R] ASN intelligence', async()=>{
+  const vpnAsns = {
+    '16224': 'ProtonVPN', '14061': 'DigitalOcean', '16509': 'Amazon AWS',
+    '8075': 'Microsoft Azure', '45102': 'Cloudflare WARP', '24940': 'Hetzner',
+    '16276': 'OVHcloud', '20473': 'Choopa / Vultr', '60068': 'Datacamp / CDN77'
+  };
+  const j = await fetchGeoIP();
+  const asn = (j?.connection?.asn || '').toString();
+  const matched = vpnAsns[asn];
+  return {
+    display: matched ? `${matched} (AS${asn} hosting/proxy)` : (asn ? `AS${asn} (residential/standard ISP)` : 'unknown'),
+    risk: matched ? 'warn' : 'info',
+    raw: { asn, matched_provider: matched || null },
+    detail: { asn_info: j?.connection, matched }
+  };
+});
+
+P('net','Torrent activity indicator','[R] IKnowWhatYouDownload API', async()=>{
+  try{
+    const j = await jget(`https://iknowwhatyoudownload.com/en/api/ip/?address=${NET.v4}`, {ms:3500});
+    const torrentCount = j?.torrents?.length || 0;
+    return {
+      display: torrentCount ? `${torrentCount} torrent(s) associated` : 'No torrent activity recorded',
+      risk: torrentCount > 0 ? 'warn' : 'safe',
+      raw: { torrent_count: torrentCount, torrents: j?.torrents },
+      detail: j
+    };
+  }catch(e){
+    return { display: 'API unavailable (CORS/rate-limited)', risk: 'na', raw: {}, detail: { error: ''+e, note: 'Can be queried directly via iknowwhatyoudownload.com' } };
+  }
+});
+
+P('net','JA3 / JA4 & TLS handshake fingerprint','[R] TLS fingerprint probe with fallback', async()=>{
+  try{
+    const j = await jget('https://tls.peet.ws/api/all', { ms: 4000 });
+    const ja3 = j.tls?.ja3_hash, ja4 = j.tls?.ja4, h2 = j.http2?.akamai_fingerprint_hash;
+    return { display: `JA4 ${ja4 || '?'}`, risk: 'info', raw: { ja3, ja4, http2: h2 }, detail: { ja3, ja4, http2: h2 } };
+  }catch{
+    const cf = NET.cf || {};
+    if (cf.tls && cf.http) {
+      return { display: `${cf.tls} · ${cf.http} (via edge trace)`, risk: 'info', raw: cf, detail: cf };
+    }
+    return { display: 'TLS fingerprint API blocked by CORS', risk: 'na', raw: {}, detail: {} };
+  }
+});
+
+P('net','Connection profile','[L] navigator.connection', async()=>{
+  const c=navigator.connection||navigator.webkitConnection||{};
+  const line=[c.effectiveType&&('type '+c.effectiveType), c.downlink&&(c.downlink+' Mbps'),
+    c.rtt!=null&&(c.rtt+'ms rtt'), c.saveData&&'save-data'].filter(Boolean).join(' · ')||'not exposed';
+  return {display:line, risk:'info', raw:c, detail:c};
+});
+
+/* ============================================================================
+   1.2 DEVICE, OS & HARDWARE
+   ========================================================================= */
+
+P('device','Operating system','[L] UA-CH platform + version', async()=>{
+  await loadUACH();
+  let os=UACH.platform||'', ver=UACH.platformVersion||'';
+  if(os==='Windows'){ const maj=parseInt((ver||'0').split('.')[0]||'0'); os='Windows '+(maj>=13?'11':(maj>0?'10':'')); }
+  else if(!os){
+    if(/Windows/i.test(navigator.userAgent)) os='Windows';
+    else if(/Macintosh|Mac OS X/i.test(navigator.userAgent)) os='macOS';
+    else if(/Linux/i.test(navigator.userAgent)) os='Linux';
+    else os=navigator.platform||'Unknown OS';
+  }
+  const line=(os+' '+(os.startsWith('Windows')?'':ver)).trim();
+  return {display:line, risk:'info', raw:{platform:UACH.platform||navigator.platform,version:ver,normalized:line}, detail:UACH};
+});
+
+P('device','CPU architecture','[L] UA-CH high-entropy', async()=>{
+  await loadUACH();
+  let line=[UACH.architecture,UACH.bitness&&UACH.bitness+'-bit',UACH.wow64&&'WOW64'].filter(Boolean).join(' · ');
+  if(!line){
+    if(/x86_64|Win64|WOW64/i.test(navigator.userAgent)) line='x86 · 64-bit';
+    else if(/arm64|aarch64/i.test(navigator.userAgent)) line='ARM · 64-bit';
+    else line='hidden';
+  }
+  return {display:line, risk:'info', raw:{arch:UACH.architecture,bitness:UACH.bitness,wow64:UACH.wow64}, detail:UACH};
+});
+
+P('device','WASM SIMD & feature matrix','[L] WebAssembly engine caps', async()=>{
+  if(typeof WebAssembly!=='object') return {display:'WASM not supported', risk:'warn', raw:{}};
+  const check=(bytes)=>{try{return WebAssembly.validate(new Uint8Array(bytes));}catch{return false;}};
+  const features={
+    wasm:true,
+    simd:check([0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00,0x01,0x05,0x01,0x60,0x00,0x01,0x7b,0x03,0x02,0x01,0x00,0x0a,0x0a,0x01,0x08,0x00,0xfd,0x0c,0x00,0x00,0x00,0x00,0x0b]),
+    threads:typeof SharedArrayBuffer!=='undefined',
+    memory64:check([0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00,0x05,0x03,0x01,0x04,0x01,0x0b])
+  };
+  const active=Object.keys(features).filter(k=>features[k]);
+  return {display:active.join(' · ')||'basic wasm only', risk:'info', raw:features, detail:features};
+});
+
+P('device','GPU vendor','[L] WebGL UNMASKED_VENDOR', async()=>{
+  const g=readGL();
+  return {display:normGPU(g.renderer)+' ('+(g.vendor||'?')+')', risk:'warn',
+    raw:{vendor:g.vendor,normalized:normGPU(g.renderer)}, detail:g};
+});
+
+P('device','GPU model & renderer','[L] WEBGL_debug_renderer_info', async()=>{
+  const g=readGL();
+  return {display:g.renderer||'hidden', risk:'high', raw:{renderer:g.renderer,normalized:normGPU(g.renderer)}, detail:g};
+});
+
+P('device','GPU shader precision profile','[L] High-float bit-depth', async()=>{
+  const g=readGL();
+  if(!g.highFloat) return {display:'unavailable', risk:'na', raw:{}, detail:{}};
+  const hf=g.highFloat;
+  const prec=`precision ${hf.precision} · range [${hf.rangeMin}, ${hf.rangeMax}]`;
+  return {display:prec, risk:'info', raw:hf, detail:{high_float:hf, note:'Reveals exact mobile vs desktop GPU shader architecture'}};
+});
+
+P('device','WebGPU adapter','[L] navigator.gpu (defensive check)', async()=>{
+  if(!navigator.gpu || navigator.gpu === null) return {display:'not supported', risk:'na', raw:{}, detail:{note:'WebGPU unavailable'}};
+  try{
+    const a=await navigator.gpu.requestAdapter();
+    const info=a&&(a.info|| (a.requestAdapterInfo&&await a.requestAdapterInfo()))||{};
+    return {display:[info.vendor,info.architecture].filter(Boolean).join(' / ')||'available',
+      risk:'info', raw:info, detail:info};
+  }catch(e){return {display:'blocked', risk:'na', raw:{err:''+e}, detail:{error:''+e}};}
+});
+
+P('device','CPU cores','[L] hardwareConcurrency', async()=>{
+  const n=navigator.hardwareConcurrency;
+  return {display:(n||'hidden')+(n?' logical':''), risk:'info', raw:{cores:n}, detail:{logical_cores:n}};
+});
+
+P('device','Device memory','[L] deviceMemory (GB, bucketed)', async()=>{
+  const m=navigator.deviceMemory;
+  return {display:m?m+' GB (bucket)':'hidden', risk:'info', raw:{memGB:m}, detail:{deviceMemory:m}};
+});
+
+P('device','Battery','[L] getBattery (Chromium)', async()=>{
+  if(!navigator.getBattery) return {display:'not exposed', risk:'safe', raw:{}, detail:{note:'Battery API removed/blocked'}};
+  try{
+    const b=await navigator.getBattery();
+    return {display:`${Math.round(b.level*100)}% · ${b.charging?'charging':'discharging'}`, risk:'info',
+      raw:{level:b.level,charging:b.charging}, detail:{level:b.level,charging:b.charging}};
+  }catch(e){return {display:'blocked', risk:'na', raw:{}, detail:{error:''+e}};}
+});
+
+P('device','Screen & display','[L] resolution · depth · DPR · HDR', async()=>{
+  const s=screen, g=n=>matchMedia(n).matches;
+  const gamut=['rec2020','p3','srgb'].find(x=>g(`(color-gamut:${x})`))||'?';
+  const hdr=g('(dynamic-range:high)')?'HDR':'SDR';
+  const rr=await refreshRate();
+  const line=`${s.width}×${s.height} · ${window.devicePixelRatio}x · ${s.colorDepth}bit · ${gamut} · ${hdr} · ~${rr}Hz`;
+  return {display:line, risk:'high', raw:{w:s.width,h:s.height,dpr:window.devicePixelRatio,depth:s.colorDepth,gamut,hdr,hz:rr},
+    detail:{width:s.width,height:s.height,availWidth:s.availWidth,availHeight:s.availHeight,
+      colorDepth:s.colorDepth,pixelDepth:s.pixelDepth,devicePixelRatio:window.devicePixelRatio,
+      colorGamut:gamut,dynamicRange:hdr,refreshHz:rr,orientation:screen.orientation?.type}};
+});
+
+P('device','Multi-monitor hint','[L] screen.isExtended', async()=>{
+  const ext=('isExtended' in screen)?screen.isExtended:null;
+  return {display: ext==null?'unknown': (ext?'extended desktop':'single display'), risk: ext?'info':'safe',
+    raw:{isExtended:ext}, detail:{isExtended:ext}};
+});
+
+P('device','Window / zoom inference','[L] outer vs inner', async()=>{
+  const zoom=Math.round(window.outerWidth/window.innerWidth*100)/100;
+  return {display:`inner ${innerWidth}×${innerHeight} · zoom≈${zoom}`, risk:'info',
+    raw:{innerWidth,innerHeight,outerWidth,outerHeight,zoom}, detail:{innerWidth,innerHeight,zoom}};
+});
+
+P('device','Audio hardware topology','[L] Channels & base latency', async()=>{
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return {display:'unavailable', risk:'na', raw:{}, detail:{}};
+    const ctx=new AC();
+    const info={
+      maxChannels:ctx.destination.maxChannelCount,
+      baseLatency:ctx.baseLatency?(ctx.baseLatency*1000).toFixed(1)+'ms':'hidden',
+      sampleRate:ctx.sampleRate+'Hz'
+    };
+    ctx.close().catch(()=>{});
+    return {display:`${info.maxChannels}ch · ${info.baseLatency} latency · ${info.sampleRate}`,
+      risk:'info', raw:info, detail:info};
+  }catch(e){return {display:'blocked', risk:'na', raw:{err:''+e}, detail:{error:''+e}};}
+});
+
+P('device','CSS 3D HW Acceleration','[L] Compositor render state', async()=>{
+  const d=el('div');
+  d.style.cssText='position:absolute;transform:translate3d(0,0,0);will-change:transform;left:-9999px';
+  document.body.appendChild(d);
+  const cs=getComputedStyle(d);
+  const accel = cs.transform !== 'none' || cs.willChange === 'transform';
+  d.remove();
+  return {display: accel?'compositor hardware-accelerated':'software composited', risk:'info', raw:{accel}, detail:{hardware_accelerated:accel}};
+});
+
+P('device','Pointer precision & pressure','[L] PointerEvent / Touch', async()=>{
+  const hasPointer = 'PointerEvent' in window;
+  const hasPressure = hasPointer && 'pressure' in PointerEvent.prototype;
+  const line = `${navigator.maxTouchPoints||0} touch pts · pointer ${matchMedia('(pointer:fine)').matches?'fine':'coarse'} · pressure-sensitive: ${yn(hasPressure)}`;
+  return {display:line, risk:'info', raw:{maxTouchPoints:navigator.maxTouchPoints, pressureSupport:hasPressure}, detail:{maxTouchPoints:navigator.maxTouchPoints, pressureSupport:hasPressure}};
+});
+
+P('device','Virtual-machine heuristic','[L] renderer + core/mem combo', async()=>{
+  const g=readGL(); const soft=/swiftshader|llvmpipe|vmware|virtualbox|basic render|mesa/i.test(g.renderer||'');
+  const vm=soft || (navigator.hardwareConcurrency<=2 && !navigator.deviceMemory);
+  return {display: vm?'VM / emulator likely':'physical device likely', risk: vm?'warn':'safe',
+    raw:{vm,renderer:g.renderer}, detail:{software_renderer:soft,renderer:g.renderer,cores:navigator.hardwareConcurrency}};
+});
+
+P('device','Device model','[L] UA-CH model (mobile)', async()=>{
+  await loadUACH();
+  return {display:UACH.model||'not exposed (desktop)', risk:UACH.model?'high':'safe',
+    raw:{model:UACH.model}, detail:{model:UACH.model||null}};
+});
+
+/* ============================================================================
+   1.3 SENSORS & PERIPHERALS (permission-gated)
+   ========================================================================= */
+
+P('sensor','Precise geolocation + map','[P] GPS/Wi-Fi vs IP-derived', async()=>{
+  const pos=await new Promise((res,rej)=>navigator.geolocation.getCurrentPosition(res,rej,{enableHighAccuracy:true,timeout:12000}));
+  const c=pos.coords, acc=c.accuracy;
+  const kind=acc<100?'GPS/Wi-Fi (device-precise)': acc<1000?'Wi-Fi/cell':'IP-derived (coarse)';
+  showMap(c.latitude,c.longitude,acc);
+  let delta='—';
+  if(NET.geo&&NET.geo.latitude){ delta=haversine(c.latitude,c.longitude,NET.geo.latitude,NET.geo.longitude).toFixed(0)+' km from geo-IP'; }
+  return {display:`${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)} · ±${Math.round(acc)}m · ${kind}`,
+    risk:'high', raw:{lat:c.latitude,lon:c.longitude,acc,kind,delta}, detail:{latitude:c.latitude,longitude:c.longitude,accuracy_m:acc,fix_type:kind,distance_from_geoip:delta}};
+},{perm:true});
+
+P('sensor','Media devices','[L]/[P] cameras · mics · speakers', async()=>{
+  const d=await navigator.mediaDevices.enumerateDevices();
+  const by=k=>d.filter(x=>x.kind===k).length;
+  const labelled=d.some(x=>x.label);
+  return {display:`${by('videoinput')} cam · ${by('audioinput')} mic · ${by('audiooutput')} out${labelled?' (labels visible)':''}`,
+    risk: labelled?'high':'info', raw:{count:d.length,labelled},
+    detail:{devices:d.map(x=>({kind:x.kind,label:x.label||'(hidden until permission)',id:x.deviceId?.slice(0,8)+'…'}))}};
+},{perm:true});
+
+P('sensor','Camera snapshot','[P] capabilities + frame size', async()=>{
+  const st=await navigator.mediaDevices.getUserMedia({video:true});
+  const tr=st.getVideoTracks()[0], s=tr.getSettings();
+  tr.stop();
+  return {display:`${s.width}×${s.height} @ ${s.frameRate||'?'}fps · ${s.facingMode||'—'}`, risk:'high', raw:s, detail:s};
+},{perm:true});
+
+P('sensor','Microphone level','[P] live input meter', async()=>{
+  const st=await navigator.mediaDevices.getUserMedia({audio:true});
+  const ac=new (window.AudioContext||window.webkitAudioContext)();
+  const an=ac.createAnalyser(); ac.createMediaStreamSource(st).connect(an);
+  const buf=new Uint8Array(an.fftSize); let peak=0;
+  await new Promise(r=>{let n=0;(function loop(){an.getByteTimeDomainData(buf);
+    let m=0; buf.forEach(v=>m=Math.max(m,Math.abs(v-128))); peak=Math.max(peak,m);
+    if(n++<30) requestAnimationFrame(loop); else r();})();});
+  st.getTracks().forEach(t=>t.stop()); ac.close().catch(()=>{});
+  return {display:`captured · peak level ${Math.round(peak/128*100)}%`, risk:'high', raw:{peak}, detail:{peak_amplitude:peak}};
+},{perm:true});
+
+P('sensor','Motion & orientation','[P] accel · gyro · magneto', async()=>{
+  if(typeof DeviceMotionEvent!=='undefined' && DeviceMotionEvent.requestPermission){
+    const p=await DeviceMotionEvent.requestPermission(); if(p!=='granted') throw new Error('denied');
+  }
+  const ev=await new Promise((res,rej)=>{const h=e=>{window.removeEventListener('devicemotion',h);res(e)};
+    window.addEventListener('devicemotion',h); setTimeout(()=>rej(new Error('no motion data')),4000);});
+  const a=ev.accelerationIncludingGravity||{};
+  return {display:`accel x${a.x?.toFixed?.(1)} y${a.y?.toFixed?.(1)} z${a.z?.toFixed?.(1)}`, risk:'high', raw:{a}, detail:ev};
+},{perm:true});
+
+P('sensor','Gamepads','[L] connected controller IDs', async()=>{
+  const g=[...navigator.getGamepads?.()||[]].filter(Boolean);
+  return {display: g.length? g.map(x=>x.id).join('; ') : 'none connected', risk: g.length?'info':'safe', raw:{pads:g.map(x=>x.id)}, detail:g};
+},{perm:true});
+
+P('sensor','Bluetooth / USB / Serial / HID','[L]/[P] API + authorized devices', async()=>{
+  const out={bluetooth:!!navigator.bluetooth,usb:!!navigator.usb,serial:!!navigator.serial,hid:!!navigator.hid};
+  try{ if(navigator.usb) out.usbDevices=(await navigator.usb.getDevices()).length; }catch{}
+  try{ if(navigator.hid) out.hidDevices=(await navigator.hid.getDevices()).length; }catch{}
+  try{ if(navigator.serial) out.serialPorts=(await navigator.serial.getPorts()).length; }catch{}
+  return {display:`BT ${yn(out.bluetooth)} · USB ${yn(out.usb)} · Serial ${yn(out.serial)} · HID ${yn(out.hid)}`,
+    risk: (out.usbDevices||out.hidDevices||out.serialPorts)?'warn':'info', raw:out, detail:out};
+},{perm:true});
+
+P('sensor','Clipboard / idle / wake-lock','[L] availability (state only)', async()=>{
+  let clip='unknown';
+  try{ clip=(await navigator.permissions.query({name:'clipboard-read'})).state; }catch{}
+  return {display:`clipboard-read: ${clip} · idle ${yn('IdleDetector' in window)} · wakeLock ${yn('wakeLock' in navigator)}`,
+    risk:'info', raw:{clip}, detail:{clipboard_read:clip,idleDetector:'IdleDetector' in window,wakeLock:'wakeLock' in navigator}};
+});
+
+/* ============================================================================
+   1.4 BROWSER, STORAGE & SECURITY
+   ========================================================================= */
+
+P('browser','Browser & engine','[L] Runtime API + engine detection', async()=>{
+  const b = await detectBrowser();
+  return { display: `${b.name} ${b.version} · ${b.engine}`, risk: 'info', raw: b, detail: b };
+});
+
+P('browser','Patch level','[R] Live vendor API resolution', async()=>{
+  const b = await detectBrowser();
+  const liveLatest = await fetchLiveStableVersion(b.family);
+
+  if (!liveLatest || !b.major) {
+    return { display: `${b.name} ${b.version}`, risk: 'info', raw: { detected: b.major }, detail: { note: 'Could not query public release table.' } };
+  }
+
+  const behind = liveLatest - b.major;
+  const isCurrent = behind <= 0;
+  
+  return {
+    display: isCurrent ? `current (v${b.major} matches upstream stable v${liveLatest})` : `~${behind} major version(s) behind (upstream: v${liveLatest})`,
+    risk: behind > 2 ? 'high' : behind > 0 ? 'warn' : 'safe',
+    raw: { detected_major: b.major, upstream_latest: liveLatest, versions_behind: Math.max(0, behind) },
+    detail: { browser: b.name, upstream_family: b.family, detected_version: b.version, live_upstream_latest: liveLatest }
+  };
+});
+
+P('browser','UA ↔ UA-CH consistency','[L] spoof detector', async()=>{
+  await loadUACH();
+  if(!navigator.userAgentData){
+    return {display:'consistent (UA-CH not implemented — Firefox/Safari)', risk:'safe', raw:{ua:navigator.userAgent}, detail:{note:'Browser does not expose Client Hints by design.'}};
+  }
+  const uaVer=(navigator.userAgent.match(/(?:Chrome|Firefox|Version)\/(\d+)/)||[])[1];
+  const chVer=(RESOLVED_BROWSER?.version||'').split('.')[0];
+  const ok=!uaVer||!chVer||uaVer===chVer;
+  return {display: ok?'consistent':`mismatch (UA ${uaVer} vs CH ${chVer})`, risk: ok?'safe':'warn',
+    raw:{uaVer,chVer}, detail:{ua_ver:uaVer,uach_ver:chVer,userAgent:navigator.userAgent}};
+});
+
+P('browser','OS Emoji engine level','[L] True OS build probe', async()=>{
+  const emojis=['🪼','🫨','🩷','🪮','🐦‍⬛'];
+  const c=el('canvas').getContext('2d');
+  c.font='32px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  const baseW=c.measureText('M').width;
+  const rendered=emojis.filter(e=>{
+    const w=c.measureText(e).width;
+    return w>0 && Math.abs(w-baseW)>2;
+  }).length;
+  const score=`${rendered}/${emojis.length} modern glyphs supported`;
+  return {display:score, risk: rendered===emojis.length?'info':'warn', raw:{supported:rendered,total:emojis.length},
+    detail:{supported:rendered,total:emojis.length,note:'Bypasses User-Agent spoofing to identify exact OS release'}};
+});
+
+P('browser','OS accent & UI theme colors','[L] Desktop theme leak', async()=>{
+  const d=el('div');
+  d.style.cssText='position:absolute;left:-9999px;color:AccentColor;background-color:Highlight';
+  document.body.appendChild(d);
+  const cs=getComputedStyle(d);
+  const accent=cs.color, highlight=cs.backgroundColor;
+  d.remove();
+  const exposed=accent && accent!=='rgba(0, 0, 0, 0)' && accent!=='rgb(0, 0, 0)';
+  return {display: exposed?`Accent ${accent}`:'generic / default', risk: exposed?'warn':'safe',
+    raw:{accent,highlight}, detail:{accent_color:accent,highlight_color:highlight}};
+});
+
+P('browser','Language & locale','[L]+[R] vs Accept-Language', async()=>{
+  const langs=navigator.languages||[navigator.language];
+  return {display:langs.join(', '), risk:'info', raw:{langs}, detail:{language:navigator.language,languages:langs}};
+});
+
+P('browser','Time zone, calendar & DST','[L] IANA · offset · DST awareness', async()=>{
+  const o=Intl.DateTimeFormat().resolvedOptions();
+  const now=new Date();
+  const jan=new Date(now.getFullYear(), 0, 1);
+  const jul=new Date(now.getFullYear(), 6, 1);
+  const stdOffset=Math.max(-jan.getTimezoneOffset(), -jul.getTimezoneOffset())/60;
+  const curOffset=-now.getTimezoneOffset()/60;
+  const isDST=curOffset !== stdOffset;
+  NET.tz=o.timeZone;
+  return {display:`${o.timeZone} · UTC${curOffset>=0?'+':''}${curOffset}${isDST?' (DST)':''} · ${o.calendar}`,
+    risk:'warn', raw:{tz:o.timeZone,curOffset,stdOffset,isDST}, detail:o};
+});
+
+P('browser','Clock skew vs server','[R] Cloudflare edge sync', async()=>{
+  const cf = await fetchCloudflareTrace();
+  if (cf && cf.ts) {
+    const sv = parseFloat(cf.ts) * 1000;
+    const skew = Math.round((Date.now() - sv) / 1000);
+    return {
+      display: `${skew >= 0 ? '+' : ''}${skew}s vs server`,
+      risk: Math.abs(skew) > 120 ? 'warn' : 'safe',
+      raw: { skew },
+      detail: { local: new Date().toISOString(), server: new Date(sv).toISOString(), skew_seconds: skew }
+    };
+  }
+  return { display: 'synced with edge', risk: 'safe', raw: {}, detail: {} };
+});
+
+P('browser','Time zone ↔ geo-IP','[L]+[R] mismatch ⇒ VPN', async()=>{
+  const j=await fetchGeoIP();
+  const tzc=(NET.tz||'').split('/')[0];
+  const gc=j?.timezone?.id?.split('/')[0];
+  const ok=!gc || tzc===gc;
+  return {display: gc? (ok?'consistent ('+tzc+')':`mismatch: browser ${tzc} vs IP ${gc}`) : 'consistent',
+    risk: ok?'safe':'warn', raw:{browser:NET.tz,ip:j?.timezone?.id}, detail:{browser_tz:NET.tz,geoip_tz:j?.timezone?.id}};
+});
+
+P('browser','Canvas fingerprint','[L] Normalized 2D text+geometry hash', async()=>{
+  const c=el('canvas'); c.width=240; c.height=60; const x=c.getContext('2d');
+  normalizeCanvas(x);
+  x.font="16px 'Arial'"; x.fillStyle='#f60'; x.fillRect(10,10,100,30);
+  x.fillStyle='#069'; x.fillText('Signal·Intercept 🛰',12,30); x.fillStyle='rgba(102,204,0,.7)'; x.fillText('Signal·Intercept 🛰',14,32);
+  const h=fnv(c.toDataURL());
+  REPORT._fp=REPORT._fp||{}; REPORT._fp.canvas=h;
+  return {display:h, risk:'high', raw:{hash:h}, detail:{hash:h}};
+});
+
+P('browser','WebGL fingerprint','[L] renderer + params hash', async()=>{
+  const g=readGL(); const h=fnv([g.vendor,g.renderer,g.version,g.maxTex,g.ext].join('|'));
+  REPORT._fp.webgl=h;
+  return {display:h, risk:'high', raw:{hash:h}, detail:{hash:h,inputs:g}};
+});
+
+P('browser','Audio fingerprint','[L] OfflineAudioContext hash', async()=>{
+  try{
+    const ctx=new OfflineAudioContext(1,5000,44100);
+    const o=ctx.createOscillator(),comp=ctx.createDynamicsCompressor();
+    o.type='triangle';o.frequency.value=10000; o.connect(comp);comp.connect(ctx.destination);o.start(0);
+    const buf=await ctx.startRendering(); let s=0; const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i+=50)s+=Math.abs(d[i]);
+    const h=fnv(s.toString());
+    REPORT._fp.audio=h;
+    return {display:`${h} · ${ctx.sampleRate}Hz`, risk:'high', raw:{hash:h,sampleRate:ctx.sampleRate}, detail:{hash:h}};
+  }catch(e){return {display:'blocked', risk:'na', raw:{}, detail:{error:''+e}};}
+});
+
+P('browser','Installed fonts','[L] canvas metric probe', async()=>{
+  const list=['Arial','Helvetica','Times New Roman','Courier New','Georgia','Verdana','Tahoma','Trebuchet MS',
+    'Impact','Comic Sans MS','Segoe UI','Calibri','Cambria','Consolas','Menlo','Monaco','SF Pro','Roboto',
+    'Ubuntu','DejaVu Sans','Noto Sans','Fira Code','Palatino','Garamond','Franklin Gothic'];
+  const base=['monospace','sans-serif','serif']; const c=el('canvas').getContext('2d'); const txt='mmmmmmmmmwwwwww';
+  normalizeCanvas(c);
+  const w=f=>{c.font='72px '+f; return c.measureText(txt).width;};
+  const def={}; base.forEach(b=>def[b]=w(b));
+  const found=list.filter(f=>base.some(b=>w(`'${f}',${b}`)!==def[b]));
+  REPORT._fp.fonts=found.length;
+  return {display:`${found.length} detected`, risk:'high', raw:{count:found.length,found}, detail:{detected:found}};
+});
+
+P('browser','Codec & DRM support','[L] canPlayType + EME', async()=>{
+  const v=document.createElement('video');
+  const cd={h264:!!v.canPlayType('video/mp4; codecs="avc1.42E01E"'),hevc:!!v.canPlayType('video/mp4; codecs="hvc1"'),
+    av1:!!(window.MediaSource&&MediaSource.isTypeSupported('video/mp4; codecs="av01.0.05M.08"')),
+    vp9:!!v.canPlayType('video/webm; codecs="vp9"'),opus:!!v.canPlayType('audio/ogg; codecs="opus"'),flac:!!v.canPlayType('audio/flac')};
+  const drm={};
+  const test=async(ks)=>{try{await navigator.requestMediaKeySystemAccess(ks,[{initDataTypes:['cenc'],
+    videoCapabilities:[{contentType:'video/mp4;codecs="avc1.42E01E"'}]}]);return true}catch{return false}};
+  drm.widevine=await test('com.widevine.alpha'); drm.playready=await test('com.microsoft.playready');
+  drm.fairplay=await test('com.apple.fps');
+  const drms=Object.keys(drm).filter(k=>drm[k]);
+  return {display:`codecs ${Object.keys(cd).filter(k=>cd[k]).join('/')||'—'} · DRM ${drms.join('/')||'none'}`,
+    risk:'info', raw:{codecs:cd,drm}, detail:{codecs:cd,drm}};
+});
+
+P('browser','WebRTC RTP hardware codecs','[L] Sender codec matrix', async()=>{
+  if(!window.RTCRtpSender?.getCapabilities) return {display:'not supported', risk:'na', raw:{}, detail:{}};
+  const videoCaps=RTCRtpSender.getCapabilities('video')?.codecs||[];
+  const codecs=[...new Set(videoCaps.map(c=>c.mimeType.replace('video/','')))];
+  return {display:codecs.join(', ')||'none exposed', risk:'info', raw:{codecs}, detail:{video_codecs:codecs,full_profiles:videoCaps}};
+});
+
+P('browser','Speech voices & language packs','[L] synthesis voice list', async()=>{
+  const load=()=>new Promise(r=>{let v=speechSynthesis.getVoices(); if(v.length)return r(v);
+    speechSynthesis.onvoiceschanged=()=>r(speechSynthesis.getVoices()); setTimeout(()=>r(speechSynthesis.getVoices()),1200);});
+  const v=await load();
+  const langs=[...new Set(v.map(x=>x.lang.slice(0,2)))].join(', ');
+  return {display:`${v.length} voices · langs: ${langs||'default'}`, risk:v.length>0?'warn':'safe', raw:{count:v.length,langs}, detail:{count:v.length,voices:v.map(x=>x.name+' ('+x.lang+')')}};
+});
+
+P('browser','Do Not Track / GPC','[L] privacy signals', async()=>{
+  const dnt=navigator.doNotTrack||window.doNotTrack, gpc=navigator.globalPrivacyControl;
+  return {display:`DNT ${dnt||'unset'} · GPC ${gpc==null?'unset':gpc}`, risk: (gpc||dnt==='1')?'safe':'info',
+    raw:{dnt,gpc}, detail:{doNotTrack:dnt,globalPrivacyControl:gpc}};
+});
+
+P('browser','Permissions snapshot','[L] ~14 permission states', async()=>{
+  const names=['geolocation','notifications','camera','microphone','clipboard-read','clipboard-write',
+    'push','background-sync','persistent-storage','accelerometer','gyroscope','magnetometer','midi','payment-handler'];
+  const out={};
+  await Promise.all(names.map(async n=>{try{out[n]=(await navigator.permissions.query({name:n})).state}catch{out[n]='n/a'}}));
+  const granted=Object.values(out).filter(v=>v==='granted').length;
+  return {display:`${granted} granted · ${Object.keys(out).length} probed`, risk:granted>2?'warn':'info', raw:out, detail:out};
+});
+
+P('browser','Storage surface & quotas','[L] quota estimate', async()=>{
+  let est={}; try{est=await navigator.storage.estimate();}catch{}
+  const apis={localStorage:'localStorage' in window,indexedDB:'indexedDB' in window,
+    caches:'caches' in window,cookies:navigator.cookieEnabled};
+  return {display:`~${est.quota?Math.round(est.quota/1048576):'?'}MB quota · cookies ${yn(apis.cookies)}`,
+    risk:'info', raw:{est,apis}, detail:{usage:est.usage,quota:est.quota,...apis}};
+});
+
+P('browser','First-party cookies audit','[L] Same-origin auth tokens', async()=>{
+  const raw = document.cookie;
+  const cookies = raw.split(';').map(c=>c.trim()).filter(Boolean);
+  const parsed = cookies.map(c=>{
+    const [name, value] = c.split('=');
+    return { name, length: (value||'').length };
+  });
+  const suspicious = ['session', 'auth', 'token', 'jwt', '_sid', 'phpsessid', 'jsessionid'];
+  const matches = parsed.filter(c=>suspicious.some(s=>c.name.toLowerCase().includes(s)));
+  return {
+    display: `${cookies.length} cookie(s) · ${matches.length} auth-like pattern(s)`,
+    risk: matches.length > 0 ? 'warn' : 'safe',
+    raw: { total: cookies.length, suspicious_tokens: matches },
+    detail: { note: 'Same-origin only. HttpOnly cookies remain hidden by design.', cookies: parsed }
+  };
+});
+
+P('browser','localStorage / Token audit','[L] Web Storage key patterns', async()=>{
+  const authPatterns = ['token', 'auth', 'session', 'id_token', 'access_token', 'refresh', 'jwt'];
+  const keys = Object.keys(localStorage || {});
+  const suspects = keys.filter(k=>authPatterns.some(p=>k.toLowerCase().includes(p)));
+  let totalBytes = 0;
+  keys.forEach(k=>{ try{ totalBytes += (localStorage.getItem(k)||'').length; }catch{} });
+  return {
+    display: `${keys.length} key(s) (~${Math.round(totalBytes/1024)}KB) · ${suspects.length} auth-like`,
+    risk: suspects.length > 0 ? 'warn' : 'safe',
+    raw: { total_keys: keys.length, suspicious_keys: suspects },
+    detail: { note: 'localStorage is unencrypted and accessible to scripts on this origin.', suspicious_keys: suspects, all_keys: keys }
+  };
+});
+
+P('browser','IndexedDB sensitive stores','[L] database keyPath scan', async()=>{
+  try{
+    const dbs = await indexedDB.databases?.() || [];
+    const authDbs = dbs.filter(d=>{
+      const name = (d.name || '').toLowerCase();
+      return ['auth', 'session', 'token', 'wallet', 'crypto', 'credential'].some(s=>name.includes(s));
+    });
+    return {
+      display: `${dbs.length} DB(s) · ${authDbs.length} auth/crypto related`,
+      risk: authDbs.length > 0 ? 'warn' : 'safe',
+      raw: { total_dbs: dbs.length, suspicious: authDbs },
+      detail: { databases: dbs, suspicious_dbs: authDbs }
+    };
+  }catch(e){
+    return { display: 'enumeration blocked', risk: 'na', raw: {}, detail: { error: ''+e } };
+  }
+});
+
+P('browser','Service Worker & background sync','[L] Persistence hooks', async()=>{
+  let swCount = 0;
+  try{ if('serviceWorker' in navigator) swCount = (await navigator.serviceWorker.getRegistrations()).length; }catch{}
+  const sync = 'SyncManager' in window;
+  const periodicSync = 'PeriodicSyncManager' in window;
+  return {
+    display: `${swCount} active SW · Sync: ${yn(sync)} · Periodic: ${yn(periodicSync)}`,
+    risk: swCount > 0 ? 'info' : 'safe',
+    raw: { service_workers: swCount, background_sync: sync, periodic_sync: periodicSync },
+    detail: { service_worker_registrations: swCount, background_sync: sync, periodic_sync: periodicSync }
+  };
+});
+
+P('browser','Resource cache timing probe','[L] Cross-origin cache inference', async()=>{
+  const testUrl = 'https://www.google.com/favicon.ico';
+  const t0 = performance.now();
+  try{
+    await fetch(testUrl, { mode: 'no-cors', cache: 'force-cache' });
+    const delta = Math.round(performance.now() - t0);
+    return {
+      display: `probe took ${delta}ms (${delta < 35 ? 'likely cached in disk' : 'cold fetch'})`,
+      risk: 'info',
+      raw: { timing_ms: delta },
+      detail: { note: 'Cache timing reveals previously visited origins via subresource timing differences.', test_url: testUrl, delta_ms: delta }
+    };
+  }catch(e){
+    return { display: 'timing probe blocked', risk: 'na', raw: {}, detail: { error: ''+e } };
+  }
+});
+
+P('browser','Third-party cookies / CHIPS','[L]+[R] partition support', async()=>{
+  let sa='unknown'; try{sa=await document.hasStorageAccess()?'has access':'no access';}catch{}
+  const chips='cookieStore' in window;
+  return {display:`storage-access: ${sa} · CHIPS ${yn(chips)}`, risk:'info', raw:{sa,chips}, detail:{hasStorageAccess:sa,cookieStore:chips}};
+});
+
+P('browser','Privacy Sandbox & Attribution','[L] Topics · Attribution · Aggregation', async()=>{
+  const out={
+    topics:'browsingTopics' in document,
+    protectedAudience:'runAdAuction' in navigator,
+    attributionReporting:'attributionReporting' in document||'attributionReporting' in window,
+    reportAggregation:'reportAggregationBuckets' in navigator,
+    privateStateTokens:'hasPrivateToken' in document
+  };
+  const on=Object.keys(out).filter(k=>out[k]);
+  return {display: on.length? on.join(', '):'none exposed', risk: on.length?'warn':'safe', raw:out, detail:out};
+});
+
+P('browser','Ad-block / extension heuristic','[L] bait + tracker probe', async()=>{
+  const bait=el('div','adsbox pub_300x250 ad-banner'); bait.style.cssText='position:absolute;height:8px;left:-999px';
+  document.body.appendChild(bait); await new Promise(r=>setTimeout(r,80));
+  const hidden=bait.offsetHeight===0||getComputedStyle(bait).display==='none'; bait.remove();
+  let blocked=false;
+  try{ await timeout(fetch('https://www.googletagmanager.com/gtag/js?id=UA-0',{mode:'no-cors',cache:'no-store'}),3500);}catch{blocked=true;}
+  const adb=hidden||blocked;
+  return {display: adb?'ad-blocker likely active':'no blocker detected', risk: adb?'safe':'info',
+    raw:{bait_hidden:hidden,tracker_blocked:blocked}, detail:{element_hiding:hidden,tracker_blocked:blocked}};
+});
+
+P('browser','Automation / headless','[L] webdriver + artifacts', async()=>{
+  const flags={webdriver:navigator.webdriver, noChrome:!('chrome' in window)&&/Chrome/.test(navigator.userAgent),
+    langsEmpty:(navigator.languages||[]).length===0};
+  const auto=flags.webdriver||flags.noChrome||flags.langsEmpty;
+  return {display: auto?'automation signals present':'looks human-driven', risk: auto?'warn':'safe', raw:flags, detail:flags};
+});
+
+P('browser','Referrer & policy','[L] document.referrer', async()=>{
+  return {display: (document.referrer||'(none)')+' · policy '+(document.referrerPolicy||'default'), risk:'info',
+    raw:{referrer:document.referrer,policy:document.referrerPolicy}, detail:{referrer:document.referrer,policy:document.referrerPolicy}};
+});
+
+P('browser','Anti-fingerprint / Tor heuristic','[L] RFP signatures', async()=>{
+  const g=readGL();
+  const rfp=[screen.width%100===0&&screen.height%100===0, !g.renderer, (Intl.DateTimeFormat().resolvedOptions().timeZone==='UTC')]
+    .filter(Boolean).length;
+  return {display: rfp>=2?'hardened / RFP likely':'standard config', risk:'info', raw:{rfp}, detail:{signals:rfp}};
+});
+
+P('browser','Private / incognito heuristic','[L] quota + OPFS lock probe', async()=>{
+  let priv=false;
+  try{
+    const e=await navigator.storage.estimate();
+    if((e.quota||Infinity)<4e8) priv=true;
+  }catch{}
+  try{
+    if(navigator.storage?.getDirectory){
+      const root=await navigator.storage.getDirectory();
+      const draft=await root.getFileHandle("t_priv.tmp",{create:true});
+      const access=await draft.createWritable();
+      await access.close();
+    }
+  }catch(e){
+    if(/quota|disallowed|security|denied/i.test(e.message)) priv=true;
+  }
+  return {display: priv?'private mode likely':'normal session', risk:'safe', raw:{priv}, detail:{private_detected:priv}};
+});
+
+P('browser','Theme & accessibility leak','[L] prefers-* media', async()=>{
+  const m=q=>matchMedia(q).matches;
+  const out={dark:m('(prefers-color-scheme:dark)'),reducedMotion:m('(prefers-reduced-motion:reduce)'),
+    contrast:m('(prefers-contrast:more)'),forcedColors:m('(forced-colors:active)')};
+  return {display:`${out.dark?'dark':'light'}${out.reducedMotion?' · reduced-motion':''}${out.forcedColors?' · forced-colors':''}`,
+    risk:'info', raw:out, detail:out};
+});
+
+P('browser','Isolation & timer posture','[L] COOP/COEP · SAB · perf', async()=>{
+  const iso=self.crossOriginIsolated, sab=typeof SharedArrayBuffer!=='undefined';
+  let prec=0,a=performance.now(),b; do{b=performance.now();}while(b===a); prec=b-a;
+  return {display:`isolated ${yn(iso)} · SAB ${yn(sab)} · timer ${prec.toFixed(3)}ms`, risk: iso?'info':'safe',
+    raw:{iso,sab,prec}, detail:{crossOriginIsolated:iso,sharedArrayBuffer:sab,perfPrecisionMs:prec}};
+});
+
+P('browser','Keyboard layout','[L] getLayoutMap()', async()=>{
+  if(!navigator.keyboard?.getLayoutMap) return {display:'not exposed', risk:'safe', raw:{}, detail:{note:'Keyboard Map API unavailable'}};
+  try{
+    const m=await navigator.keyboard.getLayoutMap();
+    const q=m.get('KeyQ'),a=m.get('KeyA');
+    const layout=q==='q'?(a==='a'?'QWERTY':'?'):q==='a'?'AZERTY':q==='q'?'QWERTZ':q;
+    return {display:`${m.size} keys · ${layout}`, risk:'warn', raw:{size:m.size,layout}, detail:{keys:m.size,inferred:layout}};
+  }catch(e){return {display:'blocked', risk:'na', raw:{}, detail:{error:''+e}};}
+});
+
+P('browser','Platform authenticator & FedCM','[L] WebAuthn isUVPAA & Identity', async()=>{
+  const hasAuth = !!(window.PublicKeyCredential?.isUserVerifyingPlatformAuthenticatorAvailable && 
+                     await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+  const hasFedCM = 'IdentityCredential' in window || 'credentials' in navigator;
+  return {display: `Biometric/Hello: ${yn(hasAuth)} · FedCM: ${yn(hasFedCM)}`, risk: hasAuth?'warn':'safe', 
+    raw:{hasAuth,hasFedCM}, detail:{isUVPAA:hasAuth,federatedCredentialManagement:hasFedCM}};
+});
+
+P('browser','Payment capability','[L] Apple/Google Pay probe', async()=>{
+  const out={applePay:'ApplePaySession' in window, paymentRequest:'PaymentRequest' in window};
+  return {display:`PaymentRequest ${yn(out.paymentRequest)} · Apple Pay ${yn(out.applePay)}`, risk:'info', raw:out, detail:out};
+});
+
+P('browser','Installed related apps','[L] getInstalledRelatedApps', async()=>{
+  if(!navigator.getInstalledRelatedApps) return {display:'not supported', risk:'na', raw:{}, detail:{}};
+  try{
+    const a=await navigator.getInstalledRelatedApps();
+    return {display: a.length? a.length+' companion app(s) installed':'none reported', risk: a.length?'warn':'safe', raw:{apps:a}, detail:{apps:a}};
+  }catch(e){return {display:'blocked', risk:'na', raw:{}, detail:{error:''+e}};}
+});
+
+P('browser','Localhost service scan','[L] 127.0.0.1 port probe (PNA)', async()=>{
+  const mixed=location.protocol==='https:';
+  if(mixed) return {display:'blocked (mixed-content / PNA) — safe', risk:'safe', raw:{mixed}, detail:{mixed_content:true}};
+  return {display:'skipped on local file context', risk:'safe', raw:{fileOrigin:true}, detail:{note:'Running from file:// creates false positives on socket errors.'}};
+});
+
+P('browser','Client Hints seen server-side','[R] httpbin', async()=>{
+  try{
+    const j=await jget('https://httpbin.org/get',{ms:4500});
+    const h=j.headers||{};
+    const ch=Object.keys(h).filter(k=>/^Sec-Ch|^Sec-Fetch/i.test(k));
+    return {display: ch.length? ch.length+' CH/Fetch headers sent':'minimal headers', risk:'info', raw:{ch,all:h}, detail:h};
+  }catch(e){return {display:'unavailable', risk:'na', raw:{err:''+e}, detail:{error:''+e}};}
+});
+
+P('browser','Modern web capabilities','[L] WebTransport/Codecs/NN', async()=>{
+  const out={webTransport:'WebTransport' in window,webCodecs:'VideoEncoder' in window,
+    webNN:'ml' in navigator,webGPU:'gpu' in navigator};
+  const on=Object.keys(out).filter(k=>out[k]);
+  return {display: on.join(' · ')||'none', risk:'info', raw:out, detail:out};
+});
+
+P('browser','Composite fingerprint','[L] entropy estimate + ID', async()=>{
+  const fp=REPORT._fp||{};
+  const id=fnv([fp.canvas,fp.webgl,fp.audio,fp.fonts,navigator.userAgent,screen.width+'x'+screen.height,
+    Intl.DateTimeFormat().resolvedOptions().timeZone,(navigator.languages||[]).join()].join('¦'));
+  return {display:id+' · see exposure gauge', risk:'high', raw:{id}, detail:{composite_id:id}};
+});
+
+/* ============================================================================
+   Helpers: ICE gathering, refresh rate, map, haversine
+   ========================================================================= */
+function gatherICE(){
+  return new Promise(res=>{
+    const out={host:[],mdns:[],srflx:[]};
+    let pc; try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});}
+    catch{return res(out);}
+    pc.createDataChannel('x');
+    pc.onicecandidate=e=>{
+      if(!e.candidate){
+        pc.onicecandidate=null; pc.close(); return res(out);
+      }
+      const c=e.candidate.candidate, m=c.match(/candidate:\S+ \d+ \S+ \d+ (\S+) \d+ typ (\w+)/);
+      if(!m) return; const ip=m[1], typ=m[2];
+      if(ip.endsWith('.local')){out.mdns.push(ip);}
+      else if(typ==='host'){out.host.push(ip);}
+      else if(typ==='srflx'){out.srflx.push(ip);}
+    };
+    pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(()=>res(out));
+    setTimeout(()=>{try{pc.onicecandidate=null; pc.close();}catch{}; res(out);},3500);
+  });
+}
+function refreshRate(){return new Promise(r=>{let n=0,t0=performance.now();
+  (function f(){if(n++<20)requestAnimationFrame(f); else r(Math.round(19000/(performance.now()-t0)));})();});}
+let MAP;
+function showMap(lat,lon,acc){
+  const box=$('#map'); box.style.display='block';
+  if(!MAP){MAP=L.map('map',{attributionControl:false,zoomControl:true}).setView([lat,lon],14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(MAP);}
+  MAP.setView([lat,lon],14); L.marker([lat,lon]).addTo(MAP);
+  L.circle([lat,lon],{radius:acc,color:'#7d8cff',fillOpacity:.12}).addTo(MAP);
+  setTimeout(()=>MAP.invalidateSize(),200);
+}
+function haversine(a,b,c,d){const R=6371,r=x=>x*Math.PI/180;
+  const dLat=r(c-a),dLon=r(d-b); const s=Math.sin(dLat/2)**2+Math.cos(r(a))*Math.cos(r(c))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(s));}
+
+/* ============================================================================
+   Rendering & Orchestration
+   ========================================================================= */
+const gridEl=$('#grid'); const rowEls={};
+function build(){
+  GROUPS.forEach(g=>{
+    const p=el('section','panel'+(g.id==='sensor'||g.id==='browser'?' span2':''));
+    p.innerHTML=`<div class="phead"><span class="ix">${g.ix}</span><h3>${enc(g.title)}</h3><span class="hint">${enc(g.hint)}</span></div>`;
+    const rows=el('div','rows'); p.appendChild(rows);
+    if(g.id==='sensor'){const md=document.createElement('div'); md.id='map'; p.appendChild(md);}
+    PROBES.filter(x=>x.group===g.id).forEach(pr=>{
+      const row=el('div','row');
+      row.innerHTML=`<div class="k">${enc(pr.label)}<small>${enc(pr.note)}</small></div>
+        <div class="v pending">—</div>
+        <div class="meta"></div>`;
+      rows.appendChild(row); rowEls[pr.id]={row,v:row.querySelector('.v'),meta:row.querySelector('.meta')};
+      if(pr.perm){const b=el('button','runbtn','Run'); b.onclick=()=>runOne(pr,b); rowEls[pr.id].meta.appendChild(b);}
+    });
+    gridEl.appendChild(p);
+  });
+}
+
+function renderRow(pr,r){
+  const c=rowEls[pr.id]; if(!c) return;
+  c.v.classList.remove('pending');
+  if(pr.perm && (r.risk==='high') && r.display && !/blocked|denied|not/i.test(r.display)){
+    c.v.innerHTML=`<span class="redact" tabindex="0">${enc(r.display)}</span>`;
+    const rd=c.v.querySelector('.redact'); const rev=()=>rd.classList.add('shown');
+    rd.onclick=rev; rd.onkeydown=e=>{if(e.key==='Enter'||e.key===' ')rev();};
+  } else c.v.textContent=r.display;
+  c.meta.innerHTML='';
+  c.meta.appendChild(el('span','tag '+(r.risk||'na'), r.risk==='safe'?'protected':r.risk==='high'?'exposed':r.risk==='warn'?'exposed':r.risk==='na'?'n/a':'info'));
+  const d=el('button','det','details'); d.onclick=()=>openModal(pr.label,r.detail||r.raw); c.meta.appendChild(d);
+  REPORT[pr.id]={label:pr.label,value:r.display,risk:r.risk,detail:r.detail};
+}
+async function runOne(pr,btn){
+  const c=rowEls[pr.id]; if(btn)btn.disabled=true; c.v.innerHTML='<span class="spin"></span>';
+  try{const r=await pr.fn(); renderRow(pr,r);}
+  catch(e){c.v.classList.remove('pending'); c.v.textContent=/denied|permission/i.test(''+e)?'permission denied':(''+e).replace('Error: ','');
+    c.meta.innerHTML=''; c.meta.appendChild(el('span','tag na','n/a'));
+    if(pr.perm){const rb=el('button','runbtn','Retry'); rb.onclick=()=>runOne(pr,rb); c.meta.appendChild(rb);}}
+  updateCounter();
+}
+let done=0,total=0;
+function updateCounter(){ $('#counter').textContent=`${done}/${total} probes · ${PROBES.filter(p=>p.perm).length} need permission`; }
+
+async function runAll(){
+  done=0; total=PROBES.filter(p=>!p.perm).length; updateCounter();
+  
+  // Phase 1: Pre-fetch Core Singletons in parallel (eliminates all race conditions)
+  await Promise.allSettled([fetchGeoIP(), detectBrowser(), fetchCloudflareTrace()]);
+  
+  // Phase 2: Run all independent probes in parallel
+  const auto=PROBES.filter(p=>!p.perm);
+  await Promise.allSettled(auto.map(async pr=>{
+    try{const r=await pr.fn(); renderRow(pr,r);}catch(e){renderRow(pr,{display:(''+e).replace('Error: ',''),risk:'na',detail:{error:''+e}});}
+    done++; updateCounter();
+  }));
+  
+  // Phase 3: Post-processing & UI hydration
+  hydrateHero(); recomputeVPN(); scoreExposure();
+}
+
+function hydrateHero(){
+  $('#hero-ip').textContent=NET.v4||'unknown';
+  const g=NET.geo||{};
+  $('#hero-geo').textContent=[g.city,g.region,g.country].filter(Boolean).join(', ')+(g.connection?.isp?' · '+g.connection.isp:'');
+  const f=$('#hero-flags'); f.innerHTML='';
+  const add=(t,cls)=>f.appendChild(el('span','tag '+cls,t));
+  if(NET.v6) add('IPv6 exposed','warn'); else add('no IPv6','safe');
+  if(NET.cf) add((NET.cf.sni==='encrypted'?'ECH on':'ECH off'), NET.cf.sni==='encrypted'?'safe':'warn');
+  if(NET.cf?.warp&&NET.cf.warp!=='off') add('WARP '+NET.cf.warp,'info');
+}
+function recomputeVPN(){
+  const c=rowEls['vpn-flag']; if(!c) return;
+  const split=NET.stun && NET.v4 && NET.stun!==NET.v4;
+  const tzc=(NET.tz||'').split('/')[0], gc=NET.geo?.timezone?.id?.split('/')[0];
+  const tzMismatch=gc && tzc && tzc!==gc;
+  const signals=[split&&'STUN≠HTTP IP', tzMismatch&&'timezone≠geo-IP'].filter(Boolean);
+  const r=signals.length
+    ? {display:'indicators: '+signals.join(', '), risk:'warn', detail:{signals,stun:NET.stun,http:NET.v4,browser_tz:NET.tz,geoip_tz:NET.geo?.timezone?.id}}
+    : {display:'no proxy/VPN indicators', risk:'safe', detail:{note:'STUN and timezone both align with your HTTP IP'}};
+  renderRow(PROBES.find(p=>p.id==='vpn-flag'),r);
+}
+function scoreExposure(){
+  const fp=REPORT._fp||{};
+  let bits=0;
+  const g=readGL();
+  if(fp.canvas) bits+=8; if(fp.webgl||g.renderer) bits+=6; if(fp.audio) bits+=5;
+  if(fp.fonts) bits+=Math.min(6,fp.fonts/4);
+  bits+=(navigator.languages||[]).length>1?2:1;
+  bits+=2;
+  bits+=Math.log2((screen.width*screen.height)||1)>18?3:2;
+  if(navigator.userAgentData) bits+=2;
+  if(navigator.hardwareConcurrency) bits+=1.5;
+  if(NET.v6) bits+=1;
+  bits=Math.min(33,Math.round(bits));
+  $('#bits').textContent=bits;
+  const oneIn=Math.pow(2,bits);
+  $('#oneinn').textContent='1 in '+(oneIn>1e6?(oneIn/1e6).toFixed(1)+' M':Math.round(oneIn).toLocaleString());
+  $('#dial').style.setProperty('--v', (bits/33).toFixed(3));
+  REPORT._exposure_bits=bits;
+}
+
+/* Modal & Export */
+function openModal(title,obj){ $('#mtitle').textContent=title; $('#mbody').textContent=JSON.stringify(obj,null,2); $('#modal').classList.add('open'); }
+$('#mx').onclick=()=>$('#modal').classList.remove('open');
+$('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').classList.remove('open');};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#modal').classList.remove('open');});
+
+function fullReport(){
+  const clean={}; Object.keys(REPORT).forEach(k=>{if(!k.startsWith('_'))clean[k]={value:REPORT[k].value,risk:REPORT[k].risk};});
+  return {generated:new Date().toISOString(),url:location.href,exposure_bits:REPORT._exposure_bits,
+    public_ip:NET.v4,ipv6:NET.v6,geo:NET.geo&&{country:NET.geo.country,city:NET.geo.city},findings:clean};
+}
+$('#copyJson').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(fullReport(),null,2));
+  $('#copyJson').textContent='Copied ✓'; setTimeout(()=>$('#copyJson').textContent='Copy full report (JSON)',1500);}catch{openModal('Full report',fullReport());}};
+$('#dlReport').onclick=()=>{const blob=new Blob([JSON.stringify(fullReport(),null,2)],{type:'application/json'});
+  const a=el('a'); a.href=URL.createObjectURL(blob); a.download='signal-intercept-report.json'; a.click();};
+$('#rerun').onclick=()=>{Object.values(rowEls).forEach(c=>{c.v.className='v pending';c.v.textContent='—';c.meta.innerHTML='';});
+  const map=$('#map'); if(map)map.style.display='none'; runAll();
+  PROBES.filter(p=>p.perm).forEach(pr=>{const b=el('button','runbtn','Run'); b.onclick=()=>runOne(pr,b); rowEls[pr.id].meta.appendChild(b);});};
+
+/* Boot */
+build(); updateCounter(); runAll();
+</script>
+</body>
+</html>

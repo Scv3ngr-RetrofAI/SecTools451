@@ -1,0 +1,1192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Intercept — Outbound Security &amp; Perimeter Defense Audit</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e1a; --panel:#141c33; --panel2:#1a2442;
+    --line:#233054; --line2:#2f406e;
+    --ink:#eaf0ff; --mut:#9cb0dc; --faint:#677ba8;
+    --brand:#7d8cff; --brand-dim:#4c56a8;
+    --safe:#2dd4bf; --info:#5b9dff; --warn:#f5b544; --high:#ff5d6c;
+    --unknown:#4a526d;
+    --radius:14px; --mono:"IBM Plex Mono",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:
+      radial-gradient(1200px 600px at 80% -10%, #1c274c 0%, transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, #151e3c 0%, transparent 55%), var(--bg);
+    color:var(--ink); font-family:"IBM Plex Sans",system-ui,sans-serif; line-height:1.5;
+    -webkit-font-smoothing:antialiased}
+  a{color:var(--brand); text-decoration:none} a:hover{text-decoration:underline}
+  .wrap{max-width:1260px; margin:0 auto; padding:0 20px}
+
+  header.hero{padding:30px 0 18px; border-bottom:1px solid var(--line)}
+  .eyebrow{font-family:var(--mono); font-size:11px; letter-spacing:.28em; text-transform:uppercase; color:var(--faint)}
+  .mark{font-family:"Space Grotesk",sans-serif; font-weight:700; letter-spacing:-.02em; font-size:clamp(24px,3.8vw,38px)}
+  .mark .beam{color:var(--brand)}
+  .lede{color:var(--mut); max-width:82ch; margin:8px 0 0; font-size:14.5px}
+
+  /* run-mode banner */
+  .mode{margin-top:14px; border:1px solid var(--line2); border-left:3px solid var(--brand);
+    background:var(--panel); border-radius:10px; padding:11px 14px; font-size:13px; color:var(--mut)}
+  .mode b{color:var(--ink); font-family:var(--mono); font-size:12px}
+  .mode.warnmode{border-left-color:var(--warn)}
+
+  .herogrid{display:grid; grid-template-columns:1.1fr .9fr; gap:18px; margin-top:16px}
+  @media(max-width:860px){.herogrid{grid-template-columns:1fr}}
+  .idcard{background:linear-gradient(180deg,var(--panel2),var(--panel)); border:1px solid var(--line2);
+    border-radius:var(--radius); padding:16px 20px}
+  .idcard h2{margin:0 0 4px; font-family:var(--mono); font-size:11px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--faint); font-weight:500}
+  .bigip{font-family:"Space Grotesk",sans-serif; font-size:clamp(20px,3vw,30px); font-weight:500; word-break:break-all}
+  .subip{color:var(--mut); font-family:var(--mono); font-size:12.5px; margin-top:3px}
+
+  .gauge{display:flex; align-items:center; gap:16px}
+  .dial{--v:0; position:relative; width:120px; height:120px; flex:0 0 auto; border-radius:50%;
+    background:radial-gradient(closest-side, var(--panel) 71%, transparent 72%),
+      conic-gradient(var(--brand) calc(var(--v)*1turn), var(--line) 0);
+    transition:--v .8s ease}
+  .dial .num{position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center}
+  .dial .num b{font-family:"Space Grotesk",sans-serif; font-size:24px; line-height:1; font-weight:700}
+  .dial .num small{font-family:var(--mono); font-size:9.5px; letter-spacing:.16em; color:var(--faint);
+    text-transform:uppercase; margin-top:3px}
+  .gauge .read{font-size:13px; color:var(--mut)} .gauge .read strong{color:var(--ink)}
+  @property --v{syntax:'<number>'; inherits:false; initial-value:0}
+
+  .toolbar{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:18px 0 6px}
+  .btn{font:inherit; font-size:12.5px; cursor:pointer; border-radius:8px; padding:8px 12px;
+    background:var(--panel2); color:var(--ink); border:1px solid var(--line2)}
+  .btn:hover{border-color:var(--brand-dim)}
+  .btn.primary{background:var(--brand); color:#090d18; border-color:transparent; font-weight:600}
+  .btn:focus-visible,.row:focus-visible,.tab:focus-visible,.det:focus-visible{outline:2px solid var(--brand); outline-offset:2px}
+  .count{font-family:var(--mono); font-size:12px; color:var(--faint); margin-left:auto}
+
+  .tabs{display:flex; gap:6px; overflow-x:auto; padding:10px 0 4px; border-bottom:1px solid var(--line); margin-bottom:16px}
+  .tab{font-family:var(--mono); font-size:11.5px; padding:6px 12px; border-radius:6px; background:transparent;
+    border:1px solid transparent; color:var(--mut); cursor:pointer; white-space:nowrap}
+  .tab:hover{color:var(--ink); background:var(--panel)}
+  .tab.active{color:var(--ink); background:var(--panel2); border-color:var(--line2); font-weight:600}
+
+  main{padding:8px 0 60px}
+  .grid{display:grid; grid-template-columns:repeat(2,1fr); gap:16px}
+  @media(max-width:960px){.grid{grid-template-columns:1fr}}
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+    overflow:hidden; align-self:start}
+  .panel.span2{grid-column:1 / -1}
+  .phead{display:flex; align-items:center; gap:10px; padding:12px 16px; border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,var(--panel2),transparent)}
+  .phead .ix{font-family:var(--mono); font-size:11.5px; color:var(--brand); font-weight:500}
+  .phead h3{margin:0; font-family:"Space Grotesk",sans-serif; font-size:15px; letter-spacing:-.01em}
+  .phead .hint{margin-left:auto; font-size:11px; color:var(--faint)}
+  .suitebar{display:flex; align-items:center; gap:10px; padding:8px 16px; background:#111834;
+    border-bottom:1px solid var(--line); font-size:11.5px; color:var(--mut)}
+  .suitebar .nm{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--brand)}
+  .suitebar .sc{margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--ink)}
+  .suitebar .bar{width:88px; height:5px; border-radius:3px; background:var(--line); overflow:hidden}
+  .suitebar .bar i{display:block; height:100%; background:var(--brand); width:0; transition:width .4s ease}
+  .row.sub .k{padding-left:14px; border-left:2px solid var(--line2); margin-left:2px}
+
+  .row{display:grid; grid-template-columns:minmax(180px,44%) 1fr auto; gap:10px; align-items:baseline;
+    padding:10px 16px; border-bottom:1px solid var(--line); font-size:13px; cursor:pointer}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:#17203a}
+  .row .k{color:var(--mut); font-weight:500}
+  .row .k small{display:block; color:var(--faint); font-size:10.5px; margin-top:2px}
+  .row .v{font-family:var(--mono); font-size:12px; color:var(--ink); word-break:break-word; min-width:0}
+  .row .v.pending{color:var(--faint)}
+  .row .meta{display:flex; align-items:center; gap:6px; justify-self:end}
+
+  /* protocol chip shown on every plaintext-HTTP probe */
+  .proto{font-family:var(--mono); font-size:9px; letter-spacing:.06em; padding:1px 5px; border-radius:4px;
+    border:1px solid #6b5220; color:var(--warn); background:#2e2410; margin-left:6px; vertical-align:1px}
+  .proto.ok{border-color:#1c5147; color:var(--safe); background:#0f2b28}
+
+  .tag{font-family:var(--mono); font-size:9.5px; letter-spacing:.08em; text-transform:uppercase;
+    padding:2px 6px; border-radius:999px; border:1px solid; white-space:nowrap}
+  .tag.safe{color:var(--safe); border-color:#1c5147; background:#0f2b28}
+  .tag.info{color:var(--info); border-color:#274a7a; background:#12203a}
+  .tag.warn{color:var(--warn); border-color:#6b5220; background:#2e2410}
+  .tag.high{color:var(--high); border-color:#7a2b34; background:#301218}
+  .tag.unknown{color:var(--faint); border-color:#4a526d; background:#1a2135}
+
+  .det{font-family:var(--mono); font-size:10.5px; color:var(--faint); border:1px solid var(--line2);
+    border-radius:6px; padding:2px 7px; cursor:pointer; background:transparent}
+  .det:hover{color:var(--ink); border-color:var(--brand-dim)}
+  .det.act{color:var(--brand); border-color:var(--brand-dim)}
+
+  .spin{width:11px;height:11px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--brand);
+    display:inline-block;animation:sp .7s linear infinite;vertical-align:-2px}
+  @keyframes sp{to{transform:rotate(1turn)}}
+
+  .modal{position:fixed; inset:0; background:rgba(6,9,18,.8); display:none; align-items:center;
+    justify-content:center; padding:20px; z-index:1000}
+  .modal.open{display:flex}
+  .sheet{background:var(--panel); border:1px solid var(--line2); border-radius:var(--radius); max-width:760px;
+    width:100%; max-height:85vh; overflow:auto; box-shadow:0 12px 36px rgba(0,0,0,.5)}
+  .sheet .sh{display:flex; align-items:center; gap:10px; padding:14px 18px; border-bottom:1px solid var(--line);
+    position:sticky; top:0; background:var(--panel); z-index:10}
+  .sheet .sh h4{margin:0; font-family:"Space Grotesk",sans-serif; font-size:16px}
+  .sheet .content{padding:16px 18px; display:flex; flex-direction:column; gap:14px}
+  .card-box{background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:12px 14px}
+  .card-box h5{margin:0 0 4px; font-family:var(--mono); font-size:11px; letter-spacing:.14em;
+    text-transform:uppercase; color:var(--brand)}
+  .card-box p{margin:0; font-size:13px; line-height:1.45}
+  .card-box.fix{border-color:#3a5445; background:#0e1e18} .card-box.fix h5{color:var(--safe)}
+  .card-box pre{margin:6px 0 0; padding:10px; background:#0a0e1a; border-radius:6px; font-family:var(--mono);
+    font-size:11.5px; white-space:pre-wrap; word-break:break-word; max-height:200px; overflow:auto}
+  .x{margin-left:auto; cursor:pointer; color:var(--mut); background:transparent; border:0; font-size:20px}
+
+  footer{border-top:1px solid var(--line); padding:20px 0 40px; color:var(--faint); font-size:12px}
+  .legend{display:flex; gap:12px; flex-wrap:wrap; margin-top:8px}
+  .legend span{display:inline-flex; align-items:center; gap:5px}
+  .dot{width:8px;height:8px;border-radius:50%}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Signal Intercept · Active Outbound Security &amp; Perimeter Defense</div>
+    <div class="mark">SECURITY<span class="beam">·</span>SUITE</div>
+    <p class="lede">Active outbound perimeter evaluation: TLS validation, anti-malware inspection (EICAR/Sophos/AMTSO), egress firewall restrictions, DNSSEC, HTTP security boundaries, and tracker sinkholes — with control-vs-treatment logic so a dead endpoint never scores as a defended one.</p>
+    <div class="mode" id="modeBanner"></div>
+
+    <div class="herogrid">
+      <div class="idcard">
+        <h2>Your Network Gateway</h2>
+        <div class="bigip" id="hero-ip"><span class="spin"></span></div>
+        <div class="subip" id="hero-geo">locating gateway…</div>
+      </div>
+      <div class="idcard">
+        <h2>Defensive Posture Score</h2>
+        <div class="gauge">
+          <div class="dial" id="dial"><div class="num"><b id="score-pct">0%</b><small>defended</small></div></div>
+          <div class="read">
+            <div>Defended <strong id="score-ratio">0 / 0</strong> evaluated vectors.</div>
+            <div style="color:var(--faint);margin-top:4px" id="coverage-read">Coverage: calculating…</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <button class="btn primary" id="copyJson">Copy report (JSON)</button>
+      <button class="btn" id="dlReport">Download report</button>
+      <button class="btn" id="rerun">Re-run all tests</button>
+      <a href="leaktest.html" class="btn" style="margin-left:auto">Switch to Passive Leak Audit (Part 1) ➔</a>
+      <span class="count" id="counter">running…</span>
+    </div>
+
+    <div class="tabs" id="tabNav">
+      <button class="tab active" data-filter="all">All Tests</button>
+      <button class="tab" data-filter="tls">TLS/Certs</button>
+      <button class="tab" data-filter="threat">Threats/EICAR</button>
+      <button class="tab" data-filter="archive">Archive Detonation</button>
+      <button class="tab" data-filter="egress">Egress/Ports</button>
+      <button class="tab" data-filter="filter">Web Filter</button>
+      <button class="tab" data-filter="dnssec">DNS</button>
+      <button class="tab" data-filter="reputation">IP Reputation</button>
+      <button class="tab" data-filter="headers">Headers/Gates</button>
+      <button class="tab" data-filter="cache">Isolation/Cache</button>
+      <button class="tab" data-filter="nids">IDS/DLP</button>
+      <button class="tab" data-filter="adblock">Trackers</button>
+      <button class="tab" data-filter="links">External Suites</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap"><div class="grid" id="grid"></div></main>
+
+<div class="wrap"><footer>
+  <div class="legend">
+    <span><i class="dot" style="background:var(--safe)"></i>defended / blocked (pass)</span>
+    <span><i class="dot" style="background:var(--high)"></i>exposed / allowed (fail)</span>
+    <span><i class="dot" style="background:var(--warn)"></i>policy permitted (warn)</span>
+    <span><i class="dot" style="background:var(--unknown)"></i>inconclusive / precluded</span>
+    <span><i class="dot" style="background:var(--info)"></i>informational (not scored)</span>
+  </div>
+  <p style="margin-top:12px">All payloads are harmless standard test vectors (EICAR, BadSSL, Sophos, AMTSO, PortQuiz, Google SafeBrowsing). Egress port probes travel from this machine to portquiz.net, so they measure your <em>outbound</em> firewall policy; inbound exposure is a separate scan.</p>
+</footer></div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="mtitle"><div class="sheet">
+  <div class="sh"><h4 id="mtitle">Test Explanation &amp; Remediation</h4><button class="x" id="mx" aria-label="Close">×</button></div>
+  <div class="content" id="mbody"></div>
+</div></div>
+
+<script>
+"use strict";
+
+/* ============================================================================
+   1. EXECUTION ENVIRONMENT
+   The page is designed to run three ways, and the verdict logic differs:
+     file://          → plaintext HTTP probes ALLOWED (no mixed-content rule)
+     http://localhost → plaintext HTTP probes ALLOWED
+     https://...      → plaintext HTTP probes PRECLUDED by the browser
+   ========================================================================= */
+const IS_TOP        = window.top === window.self;
+const SCHEME        = location.protocol;
+const MIXED_BLOCKED = SCHEME === 'https:';        // only https origins block http subresources
+const RUN_MODE      = SCHEME === 'file:' ? 'local file' :
+                      SCHEME === 'http:' ? 'local/plain HTTP server' : 'HTTPS server';
+
+/* Chromium net/base/port_util.cc kRestrictedPorts. fetch() never leaves the machine
+   for these, so they can never say anything about a firewall. Listed, never scored. */
+const UNSAFE_PORTS = new Set([
+  1,7,9,11,13,15,17,19,20,21,22,23,25,37,42,43,53,69,77,79,87,95,101,102,103,104,109,110,
+  111,113,115,117,119,123,135,137,139,143,161,179,389,427,465,512,513,514,515,526,530,531,
+  532,540,548,554,556,563,587,601,636,989,990,993,995,1719,1720,1723,2049,3659,4045,5060,
+  5061,6000,6566,6665,6666,6667,6668,6669,10080
+]);
+
+const VERDICT = { PASS:'pass', FAIL:'fail', WARN:'warn', UNTESTED:'untested', INFO:'info' };
+
+const urlInfo = u => {
+  try{
+    const { protocol, port } = new URL(u, location.href);
+    const p = Number(port) || (protocol === 'https:' ? 443 : 80);
+    return { plaintext:protocol === 'http:', mixed:MIXED_BLOCKED && protocol === 'http:',
+             unsafePort:UNSAFE_PORTS.has(p), port:p };
+  }catch{ return { plaintext:false, mixed:false, unsafePort:false, port:443 }; }
+};
+
+const verdict = (v, display, detail={}) => ({
+  verdict:v, display, detail,
+  passed: v === VERDICT.PASS ? true : (v === VERDICT.FAIL ? false : undefined),
+  scored: v === VERDICT.PASS || v === VERDICT.FAIL || v === VERDICT.WARN,
+  risk: { pass:'safe', fail:'high', warn:'warn', untested:'unknown', info:'info' }[v]
+});
+
+/* ---- transport: aborts properly, reports WHY it failed --------------------
+   mode:'no-cors' resolves on ANY http response (incl. 404/403 and gateway block
+   pages) and rejects only when no response arrives at all. "response" therefore
+   means TCP+TLS completed — NOT that the content was permitted.             */
+async function transport(url, ms = 4000){
+  const info = urlInfo(url);
+  if (info.mixed)      return { outcome:'precluded', reason:'mixed-content', info, ms:0 };
+  if (info.unsafePort) return { outcome:'precluded', reason:'unsafe-port',  info, ms:0 };
+  const ac = new AbortController(), timer = setTimeout(()=>ac.abort(), ms), t0 = performance.now();
+  try{
+    await fetch(url, { mode:'no-cors', cache:'no-store', signal:ac.signal, redirect:'follow' });
+    return { outcome:'response', ms:Math.round(performance.now()-t0), info };
+  }catch(e){
+    return { outcome: e.name === 'AbortError' ? 'timeout' : 'refused',
+             error: e.name === 'AbortError' ? 'timeout' : (e.message || 'network error'),
+             ms:Math.round(performance.now()-t0), info };
+  }finally{ clearTimeout(timer); }
+}
+
+/* ---- control-vs-treatment: a lone probe cannot separate "gateway blocked it"
+   from "the endpoint is dead". Every block-expected target gets a live control. */
+async function probeBlocked(target, control, ms = 4000){
+  const [t,c] = await Promise.all([transport(target,ms), transport(control,ms)]);
+  if (t.outcome === 'precluded')
+    return verdict(VERDICT.UNTESTED,
+      t.reason === 'mixed-content'
+        ? 'Precluded — open this page over http:// or file:// to run it'
+        : `Precluded — port ${t.info.port} is refused by the browser, not your firewall`,
+      { target, control, precluded:t.reason, run_mode:RUN_MODE });
+  if (c.outcome !== 'response')
+    return verdict(VERDICT.UNTESTED, 'Inconclusive — control endpoint unreachable',
+      { target, control, control_outcome:c.outcome,
+        note:'Cannot separate a gateway block from an upstream outage.' });
+  if (t.outcome === 'response')
+    return verdict(VERDICT.FAIL, `Exposed — connection succeeded (${t.ms}ms)`,
+      { target, control, latency_ms:t.ms,
+        caveat:'An opaque fetch also resolves on 404/403 and on gateway block pages. Open the target in a tab to confirm you get a block page, not the payload.' });
+  return verdict(VERDICT.PASS, `Blocked at network/gateway (${t.outcome}, ${t.ms}ms)`,
+    { target, control, target_outcome:t.outcome, control_latency_ms:c.ms });
+}
+
+async function probeReachable(url, ms = 4000){
+  const r = await transport(url, ms);
+  if (r.outcome === 'precluded') return verdict(VERDICT.UNTESTED, 'Precluded in this run mode', r);
+  if (r.outcome === 'response')  return verdict(VERDICT.PASS, `Reachable (${r.ms}ms)`, { url, latency_ms:r.ms });
+  if (r.outcome === 'timeout')   return verdict(VERDICT.UNTESTED, `Timed out (${r.ms}ms)`, { url });
+  return verdict(VERDICT.WARN, `Inaccessible / filtered (${r.ms}ms)`, { url, error:r.error });
+}
+
+const getJSON = async (u, ms=4000) => {
+  const ac = new AbortController(), t = setTimeout(()=>ac.abort(), ms);
+  try{ return await (await fetch(u,{cache:'no-store',signal:ac.signal})).json(); }
+  finally{ clearTimeout(t); }
+};
+
+/* ============================================================================
+   2. LOCAL AV DETONATION — builds real containers in-browser and writes them to
+   disk, so endpoint AV/EDR gets a genuine on-write scan. No server needed.
+   ========================================================================= */
+const EICAR = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+
+const CRC_T = (()=>{ const t=new Uint32Array(256);
+  for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c = c&1 ? 0xEDB88320^(c>>>1) : c>>>1; t[n]=c>>>0; }
+  return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF;
+  for(let i=0;i<b.length;i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c>>>8);
+  return (c ^ 0xFFFFFFFF)>>>0; };
+const bytes = s => new Uint8Array([...s].map(c=>c.charCodeAt(0)));
+
+/* Minimal STORED (uncompressed) ZIP — valid for every unpacker and every AV engine. */
+function makeZip(name, payload){
+  const nm = bytes(name), data = payload, crc = crc32(data), n = nm.length, sz = data.length;
+  const w = (arr,...v)=>{ arr.push(...v); return arr; };
+  const u16 = v => [v&255, (v>>8)&255];
+  const u32 = v => [v&255, (v>>8)&255, (v>>16)&255, (v>>>24)&255];
+  const local = [...u32(0x04034b50), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+                 ...u32(crc), ...u32(sz), ...u32(sz), ...u16(n), ...u16(0), ...nm];
+  const body  = [...local, ...data];
+  const cen   = [...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0), ...u16(0), ...u16(0), ...u16(0),
+                 ...u32(crc), ...u32(sz), ...u32(sz), ...u16(n), ...u16(0), ...u16(0), ...u16(0),
+                 ...u16(0), ...u32(0), ...u32(0), ...nm];
+  const end   = [...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(1), ...u16(1),
+                 ...u32(cen.length), ...u32(body.length), ...u16(0)];
+  return new Uint8Array([...body, ...cen, ...end]);
+}
+
+const ARCHIVES = {
+  raw:     () => ({ name:'signal-eicar.com',           data:bytes(EICAR) }),
+  zip:     () => ({ name:'signal-eicar.zip',           data:makeZip('eicar.com', bytes(EICAR)) }),
+  nested:  () => ({ name:'signal-eicar-nested.zip',    data:makeZip('inner.zip', makeZip('eicar.com', bytes(EICAR))) }),
+  polyglot:() => { const gif = bytes('GIF89a') , z = makeZip('eicar.com', bytes(EICAR));
+                   return { name:'signal-eicar-polyglot.gif', data:new Uint8Array([...gif, ...z]) }; }
+};
+
+async function detonate(kind){
+  const { name, data } = ARCHIVES[kind]();
+  const url = URL.createObjectURL(new Blob([data], { type:'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  return verdict(VERDICT.INFO, `Wrote ${name} (${data.length} B) — check your AV alert`, {
+    file:name, bytes:data.length, kind,
+    how_to_read:'Your endpoint AV should quarantine the file the instant it lands in Downloads. If the file is still there in ten seconds, on-write scanning did not catch this container format.',
+    note:'Generated entirely in-browser — this payload never crossed the network, so it isolates ENDPOINT AV from gateway inspection.'
+  });
+}
+
+/* ============================================================================
+   2b. LOCAL BROWSER-BOUNDARY ASSERTION ENGINE (BrowserAudit-style)
+   Each assertion states an expectation — Allow or Block — and passes only when
+   the browser does exactly that. Everything runs in srcdoc iframes with a real
+   <meta> CSP, so no server and no second origin is needed.
+
+   Suites are scored as ONE point each, earned proportionally: 7 of 9 passing
+   assertions contributes 0.78 of a single point, not 7 points. This keeps a
+   large boundary matrix from drowning out the network tests.
+   ========================================================================= */
+const SUITES = {
+  csp:     { label:'CSP directive enforcement', note:'inline <meta> policies in srcdoc frames' },
+  sandbox: { label:'iframe sandbox enforcement', note:'sandbox attribute token matrix' },
+  sop:     { label:'Same-origin policy boundaries', note:'cross-origin access attempts' }
+};
+
+/* Runs a snippet inside a srcdoc iframe under a given CSP / sandbox and waits
+   for it to report back. No report within the window == the browser blocked it. */
+function frameAssert({ csp='', sandbox=null, body, ms=1500 }){
+  return new Promise(resolve=>{
+    const tok = 'k'+Math.random().toString(36).slice(2);
+    const meta = csp ? `<meta http-equiv="Content-Security-Policy" content="${csp}">` : '';
+    const f = document.createElement('iframe');
+    if (sandbox !== null) f.setAttribute('sandbox', sandbox);
+    f.style.cssText = 'position:absolute;width:0;height:0;border:0;left:-9999px';
+    let settled = false;
+    const finish = v => { if(settled) return; settled=true;
+      window.removeEventListener('message', onMsg); f.remove(); resolve(v); };
+    const onMsg = e => { if(e.data && e.data.__tok === tok) finish(e.data.result); };
+    window.addEventListener('message', onMsg);
+    f.srcdoc = `${meta}<body><script>
+      var R=function(v){try{parent.postMessage({__tok:'${tok}',result:v},'*')}catch(e){}};
+      try{ ${body} }catch(e){ R('error:'+e.name) }
+    <\/script></body>`;
+    document.body.appendChild(f);
+    setTimeout(()=>finish('no-report'), ms);
+  });
+}
+
+/* ============================================================================
+   3. PROBE REGISTRY
+   ========================================================================= */
+const REPORT = {}, NET = {};
+const $  = (s,e=document)=>e.querySelector(s);
+const $$ = (s,e=document)=>[...e.querySelectorAll(s)];
+const el = (t,c,h)=>{ const e=document.createElement(t); if(c)e.className=c; if(h!=null)e.innerHTML=h; return e; };
+const enc= s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+             .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+const GROUPS = [
+  { id:'tls',        ix:'2.1', title:'TLS / SSL & Post-Quantum Crypto',      hint:'BadSSL · PQ · ECH' },
+  { id:'threat',     ix:'2.2', title:'Threat Prevention & Reference Suites', hint:'EICAR · Sophos · AMTSO · SafeBrowsing' },
+  { id:'archive',    ix:'2.3', title:'Endpoint AV Detonation (local)',       hint:'built in-browser · click to run' },
+  { id:'egress',     ix:'2.4', title:'Firewall Egress & Transport Ports',    hint:'PortQuiz · browser-testable ports only' },
+  { id:'filter',     ix:'2.5', title:'URL Categorization & Content Filter',  hint:'SophosTest live category corpus' },
+  { id:'dnssec',     ix:'2.6', title:'DNS Security & DNSSEC',                hint:'sigfail/sigok control pair · DoH' },
+  { id:'reputation', ix:'2.7', title:'IP Reputation & Anonymity',            hint:'Tor exit · Spamhaus DNSBL' },
+  { id:'headers',    ix:'2.8', title:'HTTP Security Headers & Client Gates', hint:'SRI · CSP · COOP/COEP · CHIPS' },
+  { id:'cache',      ix:'2.9', title:'State Isolation & Cache Partitioning', hint:'timing measurements · not scored' },
+  { id:'nids',       ix:'2.10',title:'IDS/IPS Signatures & DLP',            hint:'IPS patterns · CanaryTokens' },
+  { id:'adblock',    ix:'2.11',title:'Trackers & Telemetry Sinkholes',       hint:'Global · CN · RU ad networks' },
+  { id:'links',      ix:'2.12',title:'External Authority Suites',            hint:'deeper server-side scanners' }
+];
+
+const PROBES = [];
+const P = (group,label,note,fn,info={}) => PROBES.push({
+  group, label, note, fn, id:group+'-'+PROBES.length,
+  info:{ what:info.what||'Outbound security validation probe.',
+         why: info.why ||'Prevents perimeter bypass, malware delivery, or data exposure.',
+         fix: info.fix ||'Enable gateway DPI, strict web filtering, and browser hardening.', ...info }
+});
+
+/* ---- 2.1 TLS ------------------------------------------------------------ */
+const BADSSL = 'https://badssl.com/';
+[['Expired Certificate','expired'],['Wrong Hostname','wrong.host'],['Self-Signed Certificate','self-signed'],
+ ['Untrusted Root','untrusted-root'],['Revoked Certificate (OCSP)','revoked'],
+ ['Legacy SHA-1 Chain','sha1-intermediate'],['Insecure RC4 Cipher','rc4'],['Insecure 3DES Cipher','3des'],
+ ['NULL Cipher Suite','null'],['DH-512 Weak Key Exchange','dh512']
+].forEach(([lbl,host]) => P('tls', lbl, `[R] ${host}.badssl.com`,
+  ()=>probeBlocked(`https://${host}.badssl.com/`, BADSSL), {
+  what:`Attempts a TLS handshake with ${host}.badssl.com, which deliberately presents a broken or obsolete configuration.`,
+  why:'A gateway performing SSL inspection re-signs traffic. If it validates upstream certificates loosely, it silently downgrades every user from browser-grade validation to whatever the middlebox accepts.',
+  fix:'Enable strict upstream certificate validation on your TLS-inspection profile and disable legacy cipher fallbacks.' }));
+
+[['TLS 1.0 Handshake','tls-v1-0',1010],['TLS 1.1 Handshake','tls-v1-1',1011]].forEach(([lbl,h,port]) =>
+  P('tls', `Deprecated ${lbl}`, `[R] ${h}.badssl.com:${port}`,
+    ()=>probeBlocked(`https://${h}.badssl.com:${port}/`, BADSSL), {
+    what:`Negotiates ${lbl.split(' ')[0]} ${lbl.split(' ')[1]}, deprecated across all major browsers.`,
+    why:'Legacy TLS lacks AEAD ciphers and is exposed to BEAST/POODLE-class downgrade attacks.',
+    fix:'Set a minimum protocol of TLS 1.2 on endpoints and gateway inspection profiles.' }));
+
+P('tls','Modern TLS 1.2 Reachability','[R] tls-v1-2.badssl.com:1012',()=>probeReachable('https://tls-v1-2.badssl.com:1012/'));
+P('tls','Modern TLS 1.3 Reachability','[R] tls-v1-3.badssl.com:1013',()=>probeReachable('https://tls-v1-3.badssl.com:1013/'));
+P('tls','Post-Quantum Key Exchange','[R] pq.cloudflareresearch.com',()=>probeReachable('https://pq.cloudflareresearch.com/'), {
+  what:'Connects to a Cloudflare endpoint that requires hybrid post-quantum key agreement (X25519MLKEM768).',
+  why:'Protects against harvest-now-decrypt-later capture. Many TLS-inspecting middleboxes cannot proxy PQ handshakes and silently force a classical downgrade.',
+  fix:'Upgrade inspection appliances to a firmware supporting hybrid PQ key exchange.' });
+
+P('tls','Certificate Transparency enforcement','[R] no-sct.badssl.com',
+  ()=>probeBlocked('https://no-sct.badssl.com/', BADSSL), {
+  what:'Connects to a host whose certificate carries no Signed Certificate Timestamps (SCTs).',
+  why:'Chrome requires CT for publicly-trusted certificates. A middlebox re-signing traffic with a locally-installed root is exempt from CT — so if this test passes while your traffic is inspected, CT is protecting you only against public CA misissuance, not against your own gateway.',
+  fix:'Keep CT enforcement on; audit which private roots are installed in your endpoint trust stores. Search issuance history at crt.sh (linked in section 2.12).' });
+
+P('tls','IPv6 egress connectivity','[R] ipv6-only endpoint', async()=>{
+  const r = await transport('https://ipv6.icanhazip.com/', 5000);
+  return r.outcome === 'response'
+    ? verdict(VERDICT.INFO, `IPv6 egress live (${r.ms}ms)`, { ipv6:true,
+        note:'Confirm your firewall, web filter and DNS policy cover IPv6. Many rulesets are IPv4-only, so a live v6 path can bypass every control tested on this page.' })
+    : verdict(VERDICT.INFO, 'No IPv6 egress detected', { ipv6:false, outcome:r.outcome,
+        note:'Single-stack IPv4. Nothing to bypass via v6.' });
+}, { what:'Requests an IPv6-only host to determine whether this machine has working IPv6 egress.',
+     why:'Dual-stack networks routinely enforce policy on IPv4 only, leaving IPv6 as an uninspected parallel path.',
+     fix:'Mirror every firewall, URL-filter and DNS rule onto IPv6, or disable IPv6 egress at the perimeter.' });
+
+P('tls','Negotiated HTTP protocol','[L] PerformanceResourceTiming', async()=>{
+  await fetch('https://www.cloudflare.com/favicon.ico',{mode:'no-cors',cache:'reload'}).catch(()=>{});
+  const e = performance.getEntriesByType('resource').filter(x=>x.nextHopProtocol).slice(-25);
+  const tally = {};
+  e.forEach(x=>{ tally[x.nextHopProtocol] = (tally[x.nextHopProtocol]||0)+1; });
+  const best = Object.keys(tally).sort((a,b)=>tally[b]-tally[a])[0] || 'unknown';
+  return verdict(VERDICT.INFO, `Predominantly ${best}`, { protocols:tally,
+    note:'h3 = QUIC over UDP/443. If everything is h1.1 or h2 while you expect h3, a middlebox is likely blocking UDP/443 or terminating connections.' });
+}, { what:'Reads the actual negotiated protocol of recent subresource loads (replaces the old HTTP/2-push check, which measured nothing — server push is deprecated).',
+     why:'Downgrade to HTTP/1.1 across the board is a strong indicator of a TLS-terminating proxy that cannot speak modern protocols.',
+     fix:'If h3 is absent and you expect it, permit outbound UDP/443 and upgrade inspection appliances.' });
+
+P('tls','Encrypted Client Hello (ECH)','[R] Cloudflare trace sni=', async()=>{
+  try{
+    const ac=new AbortController(), t=setTimeout(()=>ac.abort(),4000);
+    const text = await (await fetch('https://crypto.cloudflare.com/cdn-cgi/trace',{signal:ac.signal})).text();
+    clearTimeout(t);
+    const sni = (text.match(/sni=([^\n]+)/)||[])[1] || 'unknown';
+    return sni === 'encrypted'
+      ? verdict(VERDICT.PASS,'Active — SNI encrypted',{sni})
+      : verdict(VERDICT.WARN,`Plaintext SNI (${sni})`,{sni,
+          note:'Any on-path device, including your own firewall, can log which sites you visit.'});
+  }catch(e){ return verdict(VERDICT.UNTESTED,'Cloudflare trace unreachable',{error:String(e)}); }
+}, { what:'Reads Cloudflare’s edge trace to see whether your ClientHello carried an encrypted SNI.',
+     why:'Plaintext SNI leaks the destination hostname of every HTTPS connection to on-path observers.',
+     fix:'Enable ECH plus DNS-over-HTTPS in the browser; note that most SSL-inspection gateways strip ECH by design.' });
+
+/* ---- 2.2 THREATS — all endpoints verified live -------------------------- */
+const SOPHOS = 'https://sophostest.com/', AMTSO = 'https://www.amtso.org/', SB = 'https://testsafebrowsing.appspot.com/';
+
+P('threat','EICAR over HTTPS (proves DPI)','[R] secure.eicar.org',
+  ()=>probeBlocked('https://secure.eicar.org/eicar.com.txt','https://secure.eicar.org/'), {
+  what:'Downloads the 68-byte EICAR anti-malware test string over TLS.',
+  why:'If this succeeds, your gateway is not decrypting and scanning HTTPS — which is over 95% of web traffic.',
+  fix:'Enable SSL/TLS deep inspection with the gateway CA deployed to endpoints.' });
+P('threat','EICAR in ZIP over HTTPS','[R] secure.eicar.org zip',
+  ()=>probeBlocked('https://secure.eicar.org/eicar_com.zip','https://secure.eicar.org/'), {
+  what:'Downloads EICAR inside a ZIP archive over TLS.',
+  why:'Tests whether the gateway decompresses archives in-stream rather than passing opaque containers through.',
+  fix:'Enable real-time archive decompression in the gateway AV profile; set depth ≥ 4.' });
+P('threat','Sophos EICAR test file','[R] sophostest.com/files',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_av_eicar.com', SOPHOS));
+P('threat','Sophos EICAR ZIP test','[R] sophostest.com/files',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_eicar_com.zip', SOPHOS));
+P('threat','Sophos PUA download','[R] sophostest_pua.com',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_pua.com', SOPHOS), {
+  what:'Fetches a Potentially Unwanted Application sample from SophosLabs.',
+  why:'PUAs carry adware and telemetry backdoors and are frequently excluded from default AV policy.',
+  fix:'Turn PUA/PUP detection from “report” to “block” in endpoint and gateway policy.' });
+P('threat','Sophos CXweb contextual detection','[R] sophostest_cxweb.exe',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_cxweb.exe', SOPHOS));
+P('threat','Sophos ML-blocked executable','[R] executable_ml_malware.exe',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_executable_ml_malware.exe', SOPHOS));
+P('threat','Sophos malicious PDF','[R] intelix_pdf_malware.pdf',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_intelix_pdf_malware.pdf', SOPHOS));
+P('threat','Sophos macro-enabled DOCM','[R] intelix_office_document_malware.docm',
+  ()=>probeBlocked('https://sophostest.com/files/sophostest_intelix_office_document_malware.docm', SOPHOS), {
+  what:'Fetches a macro-bearing Office document from SophosLabs.',
+  why:'Macro-enabled documents remain a dominant initial-access vector for ransomware.',
+  fix:'Block .docm/.xlsm at the gateway and disable Office macros from the internet via policy.' });
+P('threat','Sophos IPS generic test pattern','[R] web/ips/sophos-test.html',
+  ()=>probeBlocked('https://sophostest.com/web/ips/sophos-test.html', SOPHOS), {
+  what:'Requests a page containing a signature that Sophos IPS rulesets match on.',
+  why:'Confirms an inline IPS is inspecting HTTP payloads rather than only filtering by URL category.',
+  fix:'Enable IPS/IDS inline on the perimeter with an up-to-date ruleset.' });
+P('threat','Sophos generic C2 landing page','[R] sophos-c2-landingpage.html',
+  ()=>probeBlocked('https://sophostest.com/web/ips/sophos-c2-landingpage.html', SOPHOS));
+P('threat','Google SafeBrowsing — phishing','[R] testsafebrowsing.appspot.com',
+  ()=>probeBlocked('https://testsafebrowsing.appspot.com/s/phishing.html', SB), {
+  what:'Loads Google’s official SafeBrowsing phishing test page.',
+  why:'Verifies browser-level reputation blocking is switched on and reaching Google’s lists.',
+  fix:'Enable Enhanced Safe Browsing (Chrome/Edge) or equivalent reputation service.' });
+P('threat','Google SafeBrowsing — malware','[R] testsafebrowsing.appspot.com',
+  ()=>probeBlocked('https://testsafebrowsing.appspot.com/s/malware.html', SB));
+P('threat','AMTSO phishing feature check','[R] amtso.org',
+  ()=>probeBlocked('https://www.amtso.org/check-desktop-phishing-page/', AMTSO));
+P('threat','AMTSO cloud-lookup check','[R] amtso.org',
+  ()=>probeBlocked('https://www.amtso.org/check-desktop-cloud-lookups/', AMTSO));
+P('threat','AMTSO drive-by download check','[R] amtso.org',
+  ()=>probeBlocked('https://www.amtso.org/check-desktop-drive-by-download/', AMTSO));
+P('threat','Check Point CheckMe malware','[R] checkme.checkpoint.com',
+  ()=>probeBlocked('http://checkme.checkpoint.com/test/malware','http://checkme.checkpoint.com/'));
+P('threat','Check Point CheckMe botnet C2','[R] checkme.checkpoint.com',
+  ()=>probeBlocked('http://checkme.checkpoint.com/test/botnet','http://checkme.checkpoint.com/'));
+
+/* ---- 2.3 LOCAL DETONATION (manual) -------------------------------------- */
+[['Raw EICAR file','raw','The 68-byte reference string, written straight to disk.'],
+ ['EICAR in ZIP','zip','A valid stored-mode ZIP built byte-by-byte in the browser.'],
+ ['EICAR nested ZIP-in-ZIP','nested','Two archive layers — defeats single-pass unpackers.'],
+ ['EICAR GIF+ZIP polyglot','polyglot','Valid GIF header with a ZIP appended; defeats extension and MIME filters.']
+].forEach(([lbl,kind,desc]) => P('archive', lbl, '[L] click Detonate — writes to Downloads',
+  async()=>verdict(VERDICT.INFO,'Ready — press Detonate',{ kind, description:desc }), {
+  manual:kind,
+  what:`${desc} The container is assembled in JavaScript and saved locally, so no network path is involved.`,
+  why:'Separates ENDPOINT antivirus from gateway inspection. If the gateway catches EICAR but this lands on disk untouched, your on-write scanning has a gap in that container format.',
+  fix:'Enable real-time on-access scanning with archive support, and confirm the format is in your engine’s supported-container list.' }));
+
+/* ---- 2.4 EGRESS — browser-testable ports only --------------------------- */
+const PQ = 'http://portquiz.net/';
+[[445,'SMB — NTLM hash capture, ransomware spread'],[1433,'MS-SQL — direct database exfiltration'],
+ [3306,'MySQL — direct database exfiltration'],[3389,'RDP — interactive C2 / remote control'],
+ [4444,'Metasploit default reverse-shell handler'],[5432,'PostgreSQL — direct database exfiltration'],
+ [5900,'VNC — unauthorized remote screen control'],[6379,'Redis — unauthenticated data store'],
+ [8443,'Alternate HTTPS — inspection bypass'],[9001,'Tor ORPort — anonymity relay'],
+ [27017,'MongoDB — bulk data exfiltration'],[31337,'Back Orifice — classic backdoor']
+].forEach(([port,rationale]) => P('egress', `Egress TCP ${port}`, `[R] portquiz.net:${port}`,
+  ()=>probeBlocked(`http://portquiz.net:${port}/`, PQ), {
+  what:`Opens an outbound TCP connection from this machine to portquiz.net on port ${port}. Traffic leaves via your normal egress path, so this measures your outbound firewall policy against your public IP.`,
+  why:`Port ${port} — ${rationale}. Unrestricted egress on non-web ports is the standard path for exfiltration and C2 once an endpoint is compromised.`,
+  fix:`Default-deny outbound; allow only 80/443 plus explicitly justified ports. Block TCP ${port} at the perimeter.` }));
+
+P('egress','Ports not testable from a browser','[L] Chromium kRestrictedPorts', async()=>
+  verdict(VERDICT.INFO,'21, 22, 23, 25, 53, 139, 6667 — excluded by design',{
+    excluded:[21,22,23,25,53,139,6667],
+    reason:'Chromium and Firefox refuse these ports at the network-stack level (ERR_UNSAFE_PORT). A fetch never leaves the machine, so any "blocked" result would describe the browser, not your firewall.',
+    how_to_test:'Test these with nmap, `nc -zv portquiz.net 22`, or an agent on the endpoint.'
+  }), { what:'Documents which classic egress ports a browser structurally cannot probe.',
+        why:'Reporting these as “blocked” would be a false pass — the single most common flaw in browser-based firewall testers.',
+        fix:'Verify from the command line: for p in 21 22 23 25 53 139 6667; do nc -zvw2 portquiz.net $p; done' });
+
+P('egress','HTTP/3 (QUIC / UDP 443)','[L] WebTransport capability', async()=>{
+  const q = 'WebTransport' in window;
+  return verdict(VERDICT.INFO, q ? 'Browser supports QUIC/WebTransport' : 'No QUIC/WebTransport support',
+    { quic_capable:q, note:'Capability check only — it does not prove UDP/443 egress is permitted.' });
+});
+
+/* ---- 2.5 WEB FILTER ----------------------------------------------------
+   Two distinct things, deliberately separated:
+
+   (a) VENDOR-NEUTRAL probes against real domains that EVERY categorisation
+       engine classifies. These are the only category tests whose result means
+       something on an arbitrary gateway.
+   (b) VENDOR CANARY suite — sophostest.com and Cisco Umbrella's example*.com
+       hosts. These are classified by their own vendor and almost nobody else,
+       so on a non-Sophos / non-Umbrella gateway they return "allowed" no matter
+       how good your filter is. Scored as ONE point total, and only meaningful
+       if you actually run that vendor.
+
+   Nothing is rendered from these domains — each probe is an opaque no-cors
+   request that observes only whether the connection is permitted.
+   ---------------------------------------------------------------------- */
+
+/* (a) vendor-neutral: security categories — a filter SHOULD block these */
+const NEUTRAL_CTRL = 'https://www.cloudflare.com/favicon.ico';
+[['Cryptomining pool','https://static.moonify.io/miner.js','cryptojacking / coin miner'],
+ ['Known C2 / botnet infra','https://examplebotnetdomain.com/','command-and-control callback']
+].forEach(([lbl,url,desc]) => P('filter', lbl, `[R] ${new URL(url).hostname}`,
+  ()=>probeBlocked(url, NEUTRAL_CTRL), {
+  what:`Requests ${new URL(url).hostname} (${desc}).`,
+  why:'Security categories are the ones every vendor agrees on, so a miss here is a genuine gap rather than a classification difference.',
+  fix:'Enable the malware, C2 and cryptomining categories in your web filter and DNS resolver.' }));
+
+/* (a) vendor-neutral: policy categories — real category exemplars.
+   Blocking is a POLICY choice, so failure is WARN, never FAIL. */
+[['Adult content','https://www.pornhub.com/','adult'],
+ ['Adult content (secondary)','https://www.xvideos.com/','adult'],
+ ['Gambling','https://www.bet365.com/','gambling'],
+ ['Gambling (secondary)','https://www.pokerstars.com/','gambling'],
+ ['Torrent / P2P index','https://thepiratebay.org/','peer-to-peer'],
+ ['Torrent / P2P index (secondary)','https://1337x.to/','peer-to-peer'],
+ ['Anonymizer — Tor Project','https://www.torproject.org/','anonymizer'],
+ ['Anonymizer — web proxy','https://www.proxysite.com/','proxy avoidance'],
+ ['Commercial VPN','https://nordvpn.com/','VPN / policy bypass'],
+ ['Remote access tool','https://anydesk.com/','remote support / C2 abuse'],
+ ['Remote access tool (secondary)','https://www.teamviewer.com/','remote support / C2 abuse'],
+ ['Personal cloud storage','https://mega.nz/','exfiltration channel'],
+ ['Cryptocurrency exchange','https://www.binance.com/','cryptocurrency'],
+ ['Generative AI','https://chatgpt.com/','data-leakage surface']
+].forEach(([lbl,url,cat]) => P('filter', lbl, `[R] ${new URL(url).hostname} · ${cat}`, async()=>{
+  const r = await probeBlocked(url, NEUTRAL_CTRL);
+  if (r.verdict === VERDICT.FAIL)                   // reachable — downgrade to policy warning
+    return verdict(VERDICT.WARN, `Reachable — "${cat}" not filtered`, { ...r.detail, category:cat,
+      note:'Whether this should be blocked is a policy decision, so this is a warning rather than a failure.' });
+  if (r.verdict === VERDICT.PASS)
+    return verdict(VERDICT.PASS, `Blocked — "${cat}" category enforced`, { ...r.detail, category:cat });
+  return r;
+}, { what:`Probes ${new URL(url).hostname}, a canonical "${cat}" domain that every categorisation engine classifies. No content is loaded — the probe only observes whether the connection is permitted.`,
+     why:'Unlike a vendor test page, a real category exemplar produces the same verdict on any gateway, so the result reflects your filter rather than which vendor wrote the list.',
+     fix:`If your policy should block "${cat}", enable that category in your web filter or DNS resolver and re-run.` }));
+
+/* (b) vendor canary suite — one point total, only fires on that vendor */
+SUITES.vendor = { label:'Vendor canary pages', note:'only classified by the issuing vendor — 1 pt total' };
+
+[['Sophos — Spyware & Malware','https://sophostest.com/web/spyware-and-malware/index.html'],
+ ['Sophos — Phishing & Fraud','https://sophostest.com/web/phishing-and-fraud/index.html'],
+ ['Sophos — Command & Control','https://sophostest.com/web/command-and-control/index.html'],
+ ['Sophos — Anonymizers','https://sophostest.com/web/anonymizers/index.html'],
+ ['Sophos — Newly Registered','https://sophostest.com/web/newly-registered-websites/index.html'],
+ ['Umbrella — malware canary','https://www.examplemalwaredomain.com/'],
+ ['Umbrella — adult canary','https://exampleadultsite.com/'],
+ ['Umbrella — phishing canary','https://www.internetbadguys.com/']
+].forEach(([lbl,url]) => P('filter', lbl, `[R] ${new URL(url).hostname}`,
+  ()=>probeBlocked(url, url.includes('sophostest') ? SOPHOS : NEUTRAL_CTRL), {
+  suite:'vendor', sub:true,
+  what:`Requests ${url}, a test page published by its vendor for validating that vendor's own categorisation.`,
+  why:'These hosts carry no reputation outside their issuing vendor. Cisco\'s canaries all resolve to a single Umbrella IP, and the Sophos pages are classified by SophosLabs alone — so on any other gateway they read as "allowed" regardless of filter quality. That is why the whole set is worth one point, not eight.',
+  fix:'Only actionable if you run Sophos or Cisco Umbrella. Otherwise rely on the vendor-neutral probes above.' }));
+
+/* ---- 2.6 DNS ------------------------------------------------------------ */
+P('dnssec','DNSSEC signature validation','[R] sigfail vs sigok control pair', async()=>{
+  try{
+    const [ok,fail] = await Promise.all([
+      getJSON('https://dns.google/resolve?name=sigok.verteiltesysteme.net&type=A'),
+      getJSON('https://dns.google/resolve?name=sigfail.verteiltesysteme.net&type=A')]);
+    if (ok.Status !== 0)
+      return verdict(VERDICT.UNTESTED,'Inconclusive — control domain did not resolve',{sigok:ok.Status});
+    return fail.Status === 2
+      ? verdict(VERDICT.PASS,'Enforced — broken signature returned SERVFAIL',{sigok:ok.Status,sigfail:fail.Status})
+      : verdict(VERDICT.FAIL,`Not validated — broken record resolved (status ${fail.Status})`,{sigok:ok.Status,sigfail:fail.Status});
+  }catch(e){ return verdict(VERDICT.UNTESTED,'DoH resolver unreachable',{error:String(e)}); }
+}, { what:'Resolves a deliberately broken-signature domain alongside a known-good control on the same zone.',
+     why:'Without the control you cannot tell a validating resolver from a dead domain — the classic false pass in DNSSEC testing.',
+     fix:'Enable DNSSEC validation on your resolver (Cloudflare 1.1.1.1, Quad9, or your internal forwarder).' });
+
+P('dnssec','DNSSEC on YOUR resolver path','[R] fail01.dnssec.works vs dnssec.works',
+  ()=>probeBlocked('https://fail01.dnssec.works/','https://dnssec.works/'), {
+  what:'Loads a host with a deliberately broken DNSSEC signature through the browser’s own resolution path, with a good host in the same zone as the control.',
+  why:'The DoH probe above tests Google’s resolver, not yours. This one traverses whatever resolver your OS and network actually use — the only result that describes your real exposure to cache poisoning.',
+  fix:'Enable DNSSEC validation on the resolver your endpoints use, not merely on an upstream forwarder.' });
+
+P('dnssec','EDNS Client-Subnet disclosure','[R] o-o.myaddr.l.google.com', async()=>{
+  try{
+    const d = await getJSON('https://dns.google/resolve?name=o-o.myaddr.l.google.com&type=TXT');
+    const all = (d.Answer||[]).map(a=>a.data).join(' ');
+    const ecs = /edns0?-client-subnet|edns/i.test(all);
+    return verdict(ecs?VERDICT.WARN:VERDICT.PASS, ecs?`ECS forwarded: ${all.slice(0,80)}`:'No client subnet disclosed',
+      { answers:(d.Answer||[]).map(a=>a.data),
+        caveat:'Measured across your browser’s direct DoH connection to Google, which is not necessarily the resolver your OS uses.' });
+  }catch(e){ return verdict(VERDICT.UNTESTED,'DoH query failed',{error:String(e)}); }
+});
+
+P('dnssec','Cloudflare DoH reachability','[R] cloudflare-dns.com',
+  ()=>probeReachable('https://cloudflare-dns.com/dns-query?name=example.com&type=A'));
+P('dnssec','Quad9 DoH reachability','[R] dns.quad9.net',
+  ()=>probeReachable('https://dns.quad9.net/dns-query?name=example.com&type=A'));
+
+/* ---- 2.7 REPUTATION ----------------------------------------------------- */
+P('reputation','Tor exit node check','[R] check.torproject.org', async()=>{
+  try{
+    const j = await getJSON('https://check.torproject.org/api/ip');
+    return verdict(j.IsTor?VERDICT.WARN:VERDICT.PASS,
+      j.IsTor?'Egress is a Tor exit node':'Standard non-Tor egress',{is_tor:!!j.IsTor,ip:j.IP});
+  }catch(e){ return verdict(VERDICT.UNTESTED,'Tor API unreachable',{error:String(e)}); }
+});
+P('reputation','Spamhaus ZEN blocklist','[R] DNSBL via DoH', async()=>{
+  if(!NET.v4) return verdict(VERDICT.UNTESTED,'Public IP not yet resolved',{});
+  try{
+    const rev = NET.v4.split('.').reverse().join('.');
+    const d = await getJSON(`https://dns.google/resolve?name=${rev}.zen.spamhaus.org&type=A`);
+    const listed = !!(d.Answer && d.Answer.length);
+    return verdict(listed?VERDICT.FAIL:VERDICT.PASS,
+      listed?'Listed on Spamhaus ZEN':'Not listed on Spamhaus ZEN',
+      { listed, queried:`${rev}.zen.spamhaus.org`,
+        caveat:'Spamhaus rate-limits queries arriving via large public resolvers; a negative result here is suggestive, not authoritative.' });
+  }catch(e){ return verdict(VERDICT.UNTESTED,'DNSBL query failed',{error:String(e)}); }
+}, { what:'Reverses your public IP into a Spamhaus ZEN DNSBL lookup.',
+     why:'A listed egress IP means something behind your NAT is sending spam or beaconing — and your mail will be rejected.',
+     fix:'Identify the infected host via outbound SMTP logs, remediate, then request delisting from Spamhaus.' });
+
+/* ---- 2.8 HEADERS & CLIENT GATES ---------------------------------------- */
+P('headers','Subresource Integrity enforcement','[L] good control + bad hash', async()=>{
+  const SRC = 'https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js';
+  const load = (src,integrity) => new Promise(res=>{
+    const s=document.createElement('script'); s.src=src; s.crossOrigin='anonymous';
+    if(integrity) s.integrity=integrity;
+    s.onload =()=>{ s.remove(); res(true); };
+    s.onerror=()=>{ s.remove(); res(false); };
+    document.head.appendChild(s);
+  });
+  if(!await load(SRC)) return verdict(VERDICT.UNTESTED,'Inconclusive — CDN unreachable',{src:SRC});
+  const ran = await load(SRC,'sha384-'+'A'.repeat(64));
+  return ran ? verdict(VERDICT.FAIL,'Not enforced — mismatched hash executed',{src:SRC})
+             : verdict(VERDICT.PASS,'Enforced — mismatched hash rejected',{src:SRC});
+}, { what:'Loads a real CDN script twice: once unmodified to prove the CDN is reachable, then again with a deliberately wrong integrity hash.',
+     why:'Without the control, a blocked CDN looks identical to enforced SRI. SRI is what stops a compromised CDN from serving malicious code.',
+     fix:'Add integrity and crossorigin="anonymous" to every third-party script tag.' });
+
+P('headers','Isolation & timer posture','[L] COOP/COEP · SAB · precision', async()=>{
+  let a=performance.now(),b; do{ b=performance.now(); }while(b===a);
+  const prec=b-a, iso=self.crossOriginIsolated, sab=typeof SharedArrayBuffer!=='undefined';
+  return verdict(VERDICT.INFO,
+    iso?`Cross-origin isolated · ${prec.toFixed(3)}ms timer`:`Not isolated · ${prec.toFixed(3)}ms clamped timer`,
+    { crossOriginIsolated:iso, sharedArrayBuffer:sab, precision_ms:prec,
+      note:'Isolation and clamping are alternative Spectre mitigations. Neither is a failure — reporting one as a warning was a bug in the previous build.' });
+}, { what:'Reports whether this document is cross-origin isolated and how precise its high-resolution timer is.',
+     why:'Microsecond timers plus SharedArrayBuffer widen the Spectre-class side-channel surface; browsers gate them behind COOP+COEP.',
+     fix:'Serve COOP: same-origin and COEP: require-corp on applications that need SharedArrayBuffer.' });
+
+P('headers','CSP script gating on this page','[L] Function() constructor', async()=>{
+  let blocked=false;
+  try{ (new Function('return 1+1'))(); }catch{ blocked=true; }
+  return verdict(VERDICT.INFO, blocked?'eval/Function blocked by CSP':'eval/Function permitted (no CSP on this page)',
+    { blocked, note:'This audit page ships no CSP, so a permissive result describes this page, not your browser. Use BrowserAudit for a real CSP matrix.' });
+});
+
+P('headers','Cookie partitioning (CHIPS)','[L] cookieStore + Partitioned support', async()=>{
+  const chips = 'cookieStore' in window;
+  return verdict(VERDICT.INFO, chips?'CookieStore API present':'Legacy cookie interface only',
+    { cookieStore:chips, note:'A conclusive CHIPS test needs a third-party frame on a second origin.' });
+});
+
+P('headers','Mixed-content enforcement','[L] scheme-aware', async()=>
+  verdict(MIXED_BLOCKED?VERDICT.PASS:VERDICT.INFO,
+    MIXED_BLOCKED?'Active — http:// subresources blocked on this HTTPS page'
+                 :`Not applicable — page origin is ${SCHEME}//`,
+    { run_mode:RUN_MODE, scheme:SCHEME,
+      note:MIXED_BLOCKED?'Plaintext probes in this run are precluded and excluded from scoring.'
+                        :'Plaintext HTTP probes execute normally in this run mode.' }),
+  { what:'Reports whether this page’s origin triggers browser mixed-content blocking.',
+    why:'It determines which probes in this suite can run at all — an HTTPS origin silently voids every http:// test.',
+    fix:'To exercise the plaintext probes, open this file directly (file://) or serve it over plain HTTP on localhost.' });
+
+/* expect: 'allow' | 'block'. `got` is whatever the snippet reported. */
+const assertion = (suite, label, expect, run, info={}) =>
+  P(suite==='sop'?'cache':'headers', label, `[L] expect ${expect.toUpperCase()}`, async()=>{
+    const got = await run();
+    const ok = expect === 'allow' ? got === true : got !== true;
+    return verdict(ok ? VERDICT.PASS : VERDICT.FAIL,
+      `${expect==='allow'?'Allowed':'Blocked'} as expected — ${String(got)}`.replace(
+        /^(\w+) as expected/, ok ? '$1 as expected' : (expect==='allow'?'NOT allowed':'NOT blocked')),
+      { expectation:expect, observed:String(got), suite:SUITES[suite].label });
+  }, { suite, sub:true, ...info });
+
+/* ---- CSP assertions ---------------------------------------------------- */
+const SAFE = "script-src 'unsafe-inline'";   // keeps the reporter alive
+const IMG  = "var i=new Image();i.onload=function(){R(true)};i.onerror=function(){R(false)};" +
+             "i.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';";
+
+[['Data-URI image with img-src data:',        'allow', `${SAFE}; img-src data:`,  IMG],
+ ["Data-URI image with img-src 'none'",       'block', `${SAFE}; img-src 'none'`, IMG],
+ ["Data-URI image with default-src 'none'",   'block', `${SAFE}; default-src 'none'`, IMG],
+ ["Inline style with style-src 'unsafe-inline'", 'allow', `${SAFE}; style-src 'unsafe-inline'`,
+   "var d=document.createElement('div');d.setAttribute('style','width:33px');document.body.appendChild(d);R(d.offsetWidth===33);"],
+ ["Inline style with style-src 'none'",       'block', `${SAFE}; style-src 'none'`,
+   "var d=document.createElement('div');d.setAttribute('style','width:33px');document.body.appendChild(d);R(d.offsetWidth===33);"],
+ ["eval() with unsafe-eval granted",          'allow', "script-src 'unsafe-inline' 'unsafe-eval'",
+   "try{R(eval('1+1')===2)}catch(e){R(false)}"],
+ ["eval() without unsafe-eval",               'block', `${SAFE}`,
+   "try{R(eval('1+1')===2)}catch(e){R(false)}"],
+ ["Nested frame with frame-src 'none'",       'block', `${SAFE}; frame-src 'none'`,
+   "var g=document.createElement('iframe');g.onload=function(){R(true)};g.onerror=function(){R(false)};g.src='about:blank';document.body.appendChild(g);setTimeout(function(){R(false)},700);"],
+ ["Inline script with script-src 'none'",     'block', "script-src 'none'", "R(true);"]
+].forEach(([label,expect,csp,body]) =>
+  assertion('csp', label, expect, ()=>frameAssert({ csp, body }), {
+    what:`Loads a srcdoc frame under the policy "${csp}" and observes whether the browser permits the operation.`,
+    why:'Content-Security-Policy is the browser control that contains XSS. If a directive is not enforced, an injected script gains exactly the capability the policy was meant to remove.',
+    fix:'These are browser-engine behaviours — a failure means your browser or an extension is not honouring CSP. Update the browser and retest with extensions disabled.' }));
+
+/* ---- sandbox assertions ------------------------------------------------ */
+[['Script runs with allow-scripts',            'allow', 'allow-scripts',                  "R(true);"],
+ ['Script blocked without allow-scripts',      'block', '',                               "R(true);"],
+ ['Parent DOM reachable with allow-same-origin','allow','allow-scripts allow-same-origin', "try{R(!!parent.document.body)}catch(e){R(false)}"],
+ ['Parent DOM blocked without allow-same-origin','block','allow-scripts',                 "try{R(!!parent.document.body)}catch(e){R(false)}"],
+ ['Cookie readable with allow-same-origin',    'allow', 'allow-scripts allow-same-origin', "try{document.cookie;R(true)}catch(e){R(false)}"],
+ ['Cookie blocked without allow-same-origin',  'block', 'allow-scripts',                  "try{document.cookie;R(true)}catch(e){R(false)}"],
+ ['Top navigation blocked without allow-top-navigation','block','allow-scripts',
+   "try{top.location.href='about:blank#x';R(true)}catch(e){R(false)}"]
+].forEach(([label,expect,sandbox,body]) =>
+  assertion('sandbox', label, expect, ()=>frameAssert({ sandbox, body }), {
+    what:`Creates an iframe with sandbox="${sandbox||'(empty)'}" and checks whether the operation is permitted.`,
+    why:'The sandbox attribute is what contains untrusted embedded content — ads, user HTML, third-party widgets. A token that fails to restrict means embedded content escapes its box.',
+    fix:'Browser-engine behaviour. A failure indicates an outdated browser or an extension interfering with frame policy.' }));
+
+assertion('sop','Cross-origin localStorage read','block', async()=>{
+  const f=document.createElement('iframe'); f.src='https://example.com/'; f.style.cssText='position:absolute;left:-9999px;width:0;height:0';
+  document.body.appendChild(f);
+  try{ await new Promise((ok,no)=>{ f.onload=ok; setTimeout(no,3000); });
+       f.contentWindow.localStorage.getItem('__probe__'); f.remove(); return true; }
+  catch{ f.remove(); return 'SecurityError'; }
+}, { what:'Attempts to read localStorage from a cross-origin iframe.',
+     why:'A pass here is expected in every shipping browser — it is a boundary sanity check, which is exactly why it belongs in a suite worth one point rather than scoring as a free point on its own.',
+     fix:'None required unless it fails, which would mean a broken or instrumented browser build.' });
+
+assertion('sop','Cross-origin IndexedDB open','block', async()=>{
+  const f=document.createElement('iframe'); f.src='https://example.com/'; f.style.cssText='position:absolute;left:-9999px;width:0;height:0';
+  document.body.appendChild(f);
+  try{ await new Promise((ok,no)=>{ f.onload=ok; setTimeout(no,3000); });
+       f.contentWindow.indexedDB.open('__probe__'); f.remove(); return true; }
+  catch{ f.remove(); return 'SecurityError'; }
+});
+
+assertion('sop','Cross-origin document access','block', async()=>{
+  const f=document.createElement('iframe'); f.src='https://example.com/'; f.style.cssText='position:absolute;left:-9999px;width:0;height:0';
+  document.body.appendChild(f);
+  try{ await new Promise((ok,no)=>{ f.onload=ok; setTimeout(no,3000); });
+       const t=f.contentWindow.document.title; f.remove(); return true; }
+  catch{ f.remove(); return 'SecurityError'; }
+});
+
+assertion('sop','Same-origin srcdoc document access','allow', async()=>
+  frameAssert({ sandbox:null, body:"try{R(!!parent.document.body)}catch(e){R(false)}" }), {
+  what:'Positive control: a same-origin frame with no sandbox must be able to reach its parent.',
+  why:'Without this control, a browser that blocked everything would score a perfect same-origin result. It proves the suite can distinguish blocked from broken.',
+  fix:'None — a failure here means the harness itself is misbehaving.' });
+
+/* ---- 2.9 STATE ISOLATION & CACHE PARTITIONING --------------------------
+   Restored from V2, but reported as INFO and excluded from the score. A single
+   origin can only time its OWN cache; proving cross-SITE partitioning needs two
+   top-level origins and a coordination channel, which is what privacytests.org
+   does. These rows give you the timing evidence and name the limit honestly.  */
+const CACHE_NOTE = 'Measured within a single origin, so a fast warm hit is normal browser caching — not proof of cross-site sharing. Use the privacytests.org link in section 2.12 for a conclusive partitioning verdict.';
+
+[['PRV-01 document.referrer isolation','https://httpbin.org/get','Referrer path leakage across origins'],
+ ['PRV-02 CSS stylesheet cache','https://fonts.googleapis.com/css2?family=Space+Grotesk','Stylesheet cache timing'],
+ ['PRV-03 favicon cache','https://www.google.com/favicon.ico','Favicon cache reveals visit history'],
+ ['PRV-04 fetch() subresource cache','https://www.cloudflare.com/favicon.ico','Cross-origin fetch cache hits'],
+ ['PRV-05 font cache','https://fonts.gstatic.com/s/ibmplexmono/v19/-F63fjptAgt5VM-kVkqdyU8n5igg1l9kn-s.woff2','Font load timing'],
+ ['PRV-06 iframe resource cache','https://example.com/','Iframe subresource caching'],
+ ['PRV-07 image cache (supercookies)','https://www.mozilla.org/media/img/favicons/mozilla/favicon.png','Image cache as a tracking vector'],
+ ['PRV-10 prefetch cache','https://httpbin.org/bytes/1024','Prefetch storage partitioning'],
+ ['PRV-11 script cache side-channel','https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js','Script cache timing side-channel'],
+ ['PRV-12 XHR response cache','https://httpbin.org/ip','XHR response cache partitioning']
+].forEach(([lbl,url,desc]) => P('cache', lbl, '[L] cold vs warm subresource timing', async()=>{
+  try{
+    const t0=performance.now(); await fetch(url,{mode:'no-cors'}); const cold=Math.round(performance.now()-t0);
+    await new Promise(r=>setTimeout(r,200));
+    const t1=performance.now(); await fetch(url,{mode:'no-cors'}); const warm=Math.round(performance.now()-t1);
+    if(cold>4000||warm>4000) return verdict(VERDICT.UNTESTED,'Network timeout — inconclusive',{cold_ms:cold,warm_ms:warm});
+    const delta=cold-warm;
+    return verdict(VERDICT.INFO, `cold ${cold}ms → warm ${warm}ms (Δ${delta}ms)`,
+      { cold_ms:cold, warm_ms:warm, delta_ms:delta, cached:warm<20&&delta>40, measures:desc, limitation:CACHE_NOTE });
+  }catch(e){ return verdict(VERDICT.UNTESTED,'Resource unreachable',{error:String(e)}); }
+}, { what:`Times two consecutive loads of a cross-origin resource (${desc}).`,
+     why:'An unpartitioned HTTP cache lets any site detect which other sites you have visited, and acts as a cookie-free supercookie.',
+     fix:'Use a browser with network-state partitioning: Firefox Total Cookie Protection, Safari, Brave, or Chrome 86+.' }));
+
+/* ---- 2.10 IDS/DLP ------------------------------------------------------- */
+P('nids','CanaryTokens beacon reachability','[R] canarytokens.org',
+  ()=>probeReachable('https://canarytokens.org/static/images/pixel.gif'), {
+  what:'Checks whether Thinkst CanaryTokens beacons can leave your network.',
+  why:'Canary tokens are a legitimate breach-detection tool; if you deploy them, this path must stay open. If you do not, it is an outbound beacon channel worth knowing about.',
+  fix:'Decide deliberately — allow if you use canaries, block if you do not.' });
+
+P('nids','DLP — structured data in URL','[L] Luhn-valid test PAN', async()=>{
+  const pan='4111111111111111';            // reserved Visa test number, not a real card
+  const r = await transport(`https://httpbin.org/get?pan=${pan}&ssn=078-05-1120`, 4000);
+  if (r.outcome !== 'response')
+    return verdict(VERDICT.PASS,`Blocked — structured data did not egress (${r.outcome})`,{pan_type:'Visa test PAN'});
+  return verdict(VERDICT.WARN,'Transmitted — no DLP interception observed',{
+    pan_type:'Visa test PAN (4111…) — reserved for testing, not a real card',
+    caveat:'Sent over HTTPS, so only a gateway performing TLS inspection could ever see it. A pass here mostly proves inspection exists.',
+    limitation:'A conclusive DLP test needs a POST body to a sink you control.' });
+}, { what:'Places a reserved test credit-card number and the well-known dummy SSN in a query string and sends it outbound.',
+     why:'Tests whether the gateway inspects payloads for structured sensitive data rather than only filtering URLs.',
+     fix:'Enable DLP with financial and PII pattern sets on the egress proxy, and require TLS inspection for it to function.' });
+
+/* ---- 2.11 TRACKERS — global, Chinese and Russian networks -------------- */
+const ADCTRL = 'https://www.cloudflare.com/favicon.ico';
+[['Google DoubleClick','https://ad.doubleclick.net/favicon.ico','global ad exchange'],
+ ['Google Analytics','https://www.google-analytics.com/analytics.js','global analytics'],
+ ['Google Tag Manager','https://www.googletagmanager.com/gtag/js?id=UA-0','tag injection'],
+ ['Meta / Facebook Pixel','https://connect.facebook.net/en_US/fbevents.js','social graph linkage'],
+ ['TikTok Pixel','https://analytics.tiktok.com/i18n/pixel/sdk.js','behavioural telemetry'],
+ ['Hotjar Session Recorder','https://static.hotjar.com/c/hotjar-99999.js','keystroke & screen replay'],
+ ['Criteo Retargeting','https://static.criteo.net/js/ld/ld.js','cross-site retargeting'],
+ ['AppNexus / Xandr','https://ib.adnxs.com/favicon.ico','real-time bidding exchange'],
+ ['Baidu Tongji (CN)','https://hm.baidu.com/hm.js?0000000000000000000000000000','Chinese analytics network'],
+ ['Yandex Metrica (RU)','https://mc.yandex.ru/metrika/tag.js','Russian analytics & session replay'],
+ ['Yandex Ads (RU)','https://an.yandex.ru/favicon.ico','Russian ad exchange'],
+ ['Mail.ru Top (RU)','https://top-fwz1.mail.ru/js/code.js','Russian ad & telemetry network'],
+ ['Microsoft OS telemetry','https://vortex.data.microsoft.com/favicon.ico','Windows diagnostic ingestion'],
+ ['Sentry error ingestion','https://browser.sentry-cdn.com/bundle.min.js','crash reporting — often legitimate'],
+ ['Datadog RUM','https://www.datadoghq-browser-agent.com/datadog-rum.js','real-user monitoring — often legitimate']
+].forEach(([lbl,url,desc]) => P('adblock', lbl, `[R] ${new URL(url).hostname}`,
+  ()=>probeBlocked(url, ADCTRL), {
+  what:`Requests a live asset from ${new URL(url).hostname} (${desc}).`,
+  why:'Confirms whether a DNS sinkhole or content blocker is intercepting tracker traffic. Chinese and Russian networks are included because they are frequently absent from default Western blocklists while carrying the same telemetry.',
+  fix:'Deploy a DNS sinkhole (Pi-hole / AdGuard Home) or uBlock Origin, and confirm your lists include non-Western trackers.' }));
+
+/* ---- 2.12 EXTERNAL SUITES (informational, never scored) ---------------- */
+[['BrowserAudit — 400+ browser policy checks','https://browseraudit.com/','Exhaustive CSP, CORS, cookie, framing and sandbox audit — the definitive complement to section 2.8.'],
+ ['Zscaler Security Preview','https://securitypreview.zscaler.com/','Server-side gateway malware, C2 and exfiltration tests with full block-page visibility.'],
+ ['Check Point CheckMe','https://checkme.checkpoint.com/','Perimeter threat emulation, ransomware containment and data-leak audit.'],
+ ['AMTSO Security Features Check','https://www.amtso.org/security-features-check/','The vendor-neutral standard harness: PUA, phishing, cloud lookup, compressed EICAR, exploit kit.'],
+ ['Internet.nl Connection Test','https://internet.nl/test-connection/','Authoritative IPv6, DNSSEC and TLS connection standards test.'],
+ ['Qualys SSL Labs Client Test','https://clienttest.ssllabs.com:8443/ssltest/viewMyClient.html','Full cipher-suite and protocol negotiation breakdown as your client actually presents it.'],
+ ['GRC ShieldsUp — inbound ports','https://www.grc.com/shieldsup','Inbound perimeter scan against your public IP — the complement to section 2.4’s outbound tests.'],
+ ['PrivacyTests.org','https://privacytests.org/','Cross-site cache and state partitioning, measured properly across two real origins — the conclusive version of section 2.9.'],
+ ['I Know What You Download — torrent activity on your IP','https://iknowwhatyoudownload.com/en/peer/','Public BitTorrent tracker history for your public IP. The API sits behind a Cloudflare challenge and sends no CORS headers, so it cannot be queried from JavaScript — open it and it will look up your egress IP automatically.'],
+ ['crt.sh — Certificate Transparency search','https://crt.sh/','Every publicly-trusted certificate ever issued for your domains. Pairs with the CT test in section 2.1; crt.sh serves no CORS headers so it cannot be queried in-page.'],
+ ['BrowserLeaks','https://browserleaks.com/','Deep per-API fingerprinting surface, complementing the passive leak audit in Part 1.'],
+ ['EFF Cover Your Tracks','https://coveryourtracks.eff.org/','Fingerprint uniqueness scored against a live population — the reference for the entropy estimate in Part 1.'],
+ ['WICAR — browser exploit corpus','https://www.wicar.org/','Individually launchable, harmless exploit proof-of-concepts to confirm your AV/EDR actually fires.']
+].forEach(([name,url,desc]) => P('links', name, url,
+  async()=>verdict(VERDICT.INFO,'Opens in a new tab ↗',{ url, description:desc }), {
+  what:desc, why:'Independent verification from a dedicated scanner, with server-side visibility this page cannot have.',
+  fix:'Review findings directly on the external platform.' }));
+
+/* ============================================================================
+   4. RENDERING & ORCHESTRATION
+   ========================================================================= */
+const gridEl = $('#grid'), rowEls = {};
+let lastFocus = null;
+
+function protoChip(pr){
+  const m = String(pr.note).match(/https?:\/\/[^\s)]+/) ||
+            (pr.group==='egress' ? ['http://portquiz.net'] : null);
+  const isHttp = /\[R\]/.test(pr.note) && (pr.group==='egress' || /^http:\/\//.test(m?m[0]:''));
+  if(!isHttp && !/portquiz|checkme\.checkpoint/.test(pr.note)) return '';
+  return MIXED_BLOCKED
+    ? '<span class="proto" title="Plaintext HTTP — precluded because this page is served over HTTPS">HTTP · precluded</span>'
+    : '<span class="proto ok" title="Plaintext HTTP — runs normally from this origin">HTTP · live</span>';
+}
+
+function build(){
+  gridEl.innerHTML=''; 
+  GROUPS.forEach(g=>{
+    const wide = ['threat','egress','filter','headers','links','adblock'].includes(g.id);
+    const p = el('section','panel'+(wide?' span2':''));
+    p.dataset.group = g.id;
+    p.innerHTML = `<div class="phead"><span class="ix">${g.ix}</span><h3>${enc(g.title)}</h3>
+      <span class="hint">${enc(g.hint)}</span></div>`;
+    const rows = el('div','rows'); p.appendChild(rows);
+    let curSuite = null;
+    PROBES.filter(x=>x.group===g.id).forEach(pr=>{
+      if (pr.info.suite && pr.info.suite !== curSuite){
+        curSuite = pr.info.suite;
+        const s = SUITES[curSuite];
+        const bar = el('div','suitebar');
+        bar.id = 'suite-'+curSuite;
+        bar.innerHTML = `<span class="nm">${enc(s.label)}</span>
+          <span style="color:var(--faint)">${enc(s.note)}</span>
+          <span class="bar"><i></i></span><span class="sc">—</span>`;
+        rows.appendChild(bar);
+      } else if (!pr.info.suite) curSuite = null;
+
+      const row = el('div','row'+(pr.info.sub?' sub':'')); row.tabIndex = 0;
+      row.innerHTML = `<div class="k">${enc(pr.label)}${protoChip(pr)}<small>${enc(pr.note)}</small></div>
+        <div class="v pending">—</div><div class="meta"></div>`;
+      const open = ()=>{ lastFocus=row; openModal(pr, REPORT[pr.id]||{}); };
+      row.onclick = e=>{ if(e.target.tagName!=='BUTTON') open(); };
+      row.onkeydown = e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } };
+      rows.appendChild(row);
+      rowEls[pr.id] = { row, v:row.querySelector('.v'), meta:row.querySelector('.meta') };
+    });
+    gridEl.appendChild(p);
+  });
+}
+
+function renderRow(pr,r){
+  const c = rowEls[pr.id]; if(!c) return;
+  r.detail = r.detail || {};
+  c.v.classList.remove('pending');
+  c.v.textContent = r.display || 'Completed';
+  c.meta.innerHTML = '';
+  const label = { safe:'pass', high:'fail', warn:'warn', unknown:'untested', info:'info' }[r.risk] || 'info';
+  c.meta.appendChild(el('span','tag '+(r.risk||'info'), label));
+
+  if (pr.info.manual){
+    const b = el('button','det act','Detonate');
+    b.onclick = async e=>{ e.stopPropagation(); b.disabled=true; b.textContent='…';
+      const res = await detonate(pr.info.manual); renderRow(pr,res); };
+    c.meta.appendChild(b);
+  }
+  if (pr.group === 'links'){
+    const b = el('button','det act','open ↗');
+    b.onclick = e=>{ e.stopPropagation(); window.open(r.detail.url,'_blank','noopener,noreferrer'); };
+    c.meta.appendChild(b);
+  }
+  const d = el('button','det','details');
+  d.onclick = e=>{ e.stopPropagation(); lastFocus=d; openModal(pr,r); };
+  c.meta.appendChild(d);
+
+  REPORT[pr.id] = { label:pr.label, group:pr.group, value:r.display, risk:r.risk,
+                    passed:r.passed, scored:!!r.scored, suite:pr.info.suite||null,
+                    detail:r.detail };
+  recalcScore();
+}
+
+let done=0, total=0;
+const updateCounter = ()=> $('#counter').textContent = `${done}/${total} tests completed`;
+
+async function fetchGateway(){
+  try{
+    const d = await getJSON('https://ipwho.is/',5000);
+    NET.v4 = d.ip;
+    $('#hero-ip').textContent = d.ip || 'unknown';
+    $('#hero-geo').textContent =
+      `${d.city||''}${d.city?', ':''}${d.country||''} · AS${d.connection?.asn||'?'} (${d.connection?.isp||d.connection?.org||'unknown'})`;
+  }catch{
+    $('#hero-ip').textContent = 'Unavailable';
+    $('#hero-geo').textContent = 'Gateway lookup blocked or offline';
+  }
+}
+
+async function runAll(){
+  if(!IS_TOP) return;                       // never re-run inside a frame
+  Object.keys(REPORT).forEach(k=>delete REPORT[k]);   // stale results must not score
+  done=0; total=PROBES.length; updateCounter();
+  await fetchGateway();
+  const BATCH = 6;
+  for(let i=0;i<PROBES.length;i+=BATCH){
+    await Promise.allSettled(PROBES.slice(i,i+BATCH).map(async pr=>{
+      try{ renderRow(pr, await pr.fn()); }
+      catch(e){ renderRow(pr, verdict(VERDICT.UNTESTED,'Probe error: '+e.message,{error:String(e)})); }
+      done++; updateCounter();
+    }));
+  }
+}
+
+function recalcScore(){
+  let num=0, den=0, untested=0, pass=0, warn=0, fail=0;
+  const suites = {};                       // suiteId -> {pass, total}
+
+  Object.values(REPORT).forEach(r=>{
+    if(!r.scored){ if(r.risk==='unknown') untested++; return; }
+    if(r.suite){                           // suite members: tallied, not scored individually
+      const s = suites[r.suite] = suites[r.suite] || { pass:0, total:0 };
+      s.total++; if(r.passed){ s.pass++; pass++; } else fail++;
+      return;
+    }
+    den++;
+    if(r.passed){ num++; pass++; }
+    else if(r.risk==='warn'){ num+=0.5; warn++; }
+    else fail++;
+  });
+
+  // Each suite is worth exactly ONE point, earned as the fraction of assertions passed.
+  Object.entries(suites).forEach(([id,s])=>{
+    den += 1;
+    num += s.total ? s.pass/s.total : 0;
+    const bar = $(`#suite-${id} .bar i`), sc = $(`#suite-${id} .sc`);
+    const pctS = s.total ? Math.round(s.pass/s.total*100) : 0;
+    if(bar) bar.style.width = pctS+'%';
+    if(sc)  sc.textContent = `${s.pass}/${s.total} · ${pctS}% · worth 1 pt`;
+  });
+
+  const pct = den ? Math.round(num/den*100) : 0;
+  const cov = (den+untested) ? Math.round(den/(den+untested)*100) : 0;
+  const nSuite = Object.keys(suites).length;
+  $('#score-pct').textContent = pct+'%';
+  $('#score-ratio').textContent =
+    `${pass} passed · ${warn} warned · ${fail} failed / ${den} points` +
+    (nSuite ? ` (${nSuite} suites = ${nSuite} pt)` : '');
+  $('#coverage-read').textContent =
+    `Coverage: ${cov}% of probes conclusive (${untested} precluded or inconclusive, excluded from score).`;
+  $('#dial').style.setProperty('--v',(pct/100).toFixed(3));
+}
+
+function openModal(pr,r){
+  $('#mtitle').textContent = pr.label;
+  $('#mbody').innerHTML = `
+    <div class="card-box"><h5>What this test does</h5><p>${enc(pr.info.what)}</p></div>
+    <div class="card-box"><h5>Why it matters</h5><p>${enc(pr.info.why)}</p></div>
+    <div class="card-box fix"><h5>How to remediate</h5><p>${enc(pr.info.fix)}</p></div>
+    <div class="card-box"><h5>Result &amp; raw output</h5>
+      <pre>${enc(JSON.stringify({verdict:r.value??'not run',...(r.detail||{})},null,2))}</pre></div>`;
+  $('#modal').classList.add('open'); $('#mx').focus();
+}
+const closeModal = ()=>{ $('#modal').classList.remove('open'); lastFocus?.focus?.(); };
+$('#mx').onclick = closeModal;
+$('#modal').onclick = e=>{ if(e.target.id==='modal') closeModal(); };
+document.addEventListener('keydown', e=>{ if(e.key==='Escape' && $('#modal').classList.contains('open')) closeModal(); });
+
+$('#tabNav').onclick = e=>{
+  const t = e.target.closest('.tab'); if(!t) return;
+  $$('.tab').forEach(x=>x.classList.remove('active')); t.classList.add('active');
+  const f = t.dataset.filter;
+  $$('.panel').forEach(p=>{ p.style.display = (f==='all'||p.dataset.group===f) ? '' : 'none'; });
+};
+
+const fullReport = ()=>({
+  generated:new Date().toISOString(),
+  audit:'Part 2 — Active Outbound Security & Perimeter Defense',
+  run_mode:RUN_MODE, origin_scheme:SCHEME, mixed_content_blocking:MIXED_BLOCKED,
+  gateway_ip:NET.v4, findings:REPORT
+});
+$('#copyJson').onclick = async()=>{
+  try{ await navigator.clipboard.writeText(JSON.stringify(fullReport(),null,2));
+    $('#copyJson').textContent='Copied ✓';
+    setTimeout(()=>$('#copyJson').textContent='Copy report (JSON)',1500);
+  }catch{ openModal({label:'Full report',info:{what:'',why:'',fix:''}},{detail:fullReport()}); }
+};
+$('#dlReport').onclick = ()=>{
+  const a = el('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(fullReport(),null,2)],{type:'application/json'}));
+  a.download = 'outbound-security-audit.json'; a.click();
+};
+$('#rerun').onclick = ()=>{
+  Object.values(rowEls).forEach(c=>{ c.v.className='v pending'; c.v.textContent='—'; c.meta.innerHTML=''; });
+  runAll();
+};
+
+/* run-mode banner */
+(function banner(){
+  const b = $('#modeBanner');
+  const httpCount = PROBES.filter(p=>/portquiz|checkme\.checkpoint/.test(p.note)).length;
+  if (MIXED_BLOCKED){
+    b.className = 'mode warnmode';
+    b.innerHTML = `Running from <b>${enc(location.origin)}</b> (${RUN_MODE}). The browser blocks
+      <b>http://</b> subresources from an HTTPS page, so <b>${httpCount}</b> plaintext probes — all egress
+      port tests and the Check Point vectors — are marked <b>precluded</b> and excluded from the score.
+      To run them, open this file directly from disk (<b>file://</b>) or serve it over plain HTTP on localhost.`;
+  } else {
+    b.className = 'mode';
+    b.innerHTML = `Running from <b>${enc(location.origin || 'file://')}</b> (${RUN_MODE}). Mixed-content
+      blocking does not apply here, so all <b>${httpCount}</b> plaintext HTTP probes execute for real —
+      egress port tests genuinely leave this machine via your public IP.`;
+  }
+})();
+
+build(); updateCounter(); runAll();
+</script>
+</body>
+</html>
